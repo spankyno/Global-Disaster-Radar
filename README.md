@@ -20,11 +20,11 @@ Dataset estático (~4.200 eventos, ~1960–2026) servido desde `public/`. **No r
 ## Desarrollo local
 
 ```bash
-# Con npm
-npm install --legacy-peer-deps
+# Con npm (recomendado; Vercel usa lo mismo)
+npm install
 npm run dev
 
-# O con Bun (hay bun.lock)
+# O con Bun
 bun install
 bun run dev
 ```
@@ -45,10 +45,10 @@ Salida en `dist/`.
 1. Sube el repo a GitHub.
 2. En [vercel.com](https://vercel.com) → New Project → importa el repo.
 3. Framework preset: **Vite**.
-4. Build Command: `npm run build` (o `bun run build` si usas Bun).
+4. Build Command: `npm run build`.
 5. Output Directory: `dist`.
-6. Install Command (si hay conflictos de peers): `npm install --legacy-peer-deps`.
-7. **No hace falta** variable de entorno `GEMINI_API_KEY` (no se usa en el código actual).
+6. Install Command: `npm install` (el repo incluye `.npmrc` con `legacy-peer-deps=true`).
+7. **No hace falta** ninguna variable de entorno.
 8. Deploy.
 
 Mapas base: Carto (Positron / Dark Matter) vía CDN — gratuito y sin API key. Texturas del globo: unpkg/three-globe (CDN).
