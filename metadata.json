@@ -1,0 +1,6 @@
+{
+  "name": "Global Disaster Visualizer 3D & 2D",
+  "description": "Interactive 3D globe and 2D map visualization of natural and industrial disasters worldwide.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
