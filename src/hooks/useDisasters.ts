@@ -1,34 +1,50 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { DisasterItem, DisasterCategory, FilterState } from '../types/disaster';
+import { parseShareSearchParams, buildShareSearchParams } from '../lib/shareUrl';
+import { Locale } from '../i18n/translations';
 
 const ALL_CATEGORIES_ON: Record<DisasterCategory, boolean> = {
-  "Terremotos": true,
-  "Volcanes": true,
-  "Tormentas e inundaciones": true,
-  "Incendios": true,
-  "Accidentes de transporte": true
+  Terremotos: true,
+  Volcanes: true,
+  'Tormentas e inundaciones': true,
+  Incendios: true,
+  'Accidentes de transporte': true
 };
 
-export function useDisasters() {
+export function useDisasters(locale: Locale, setLocale: (l: Locale) => void) {
   const [disasters, setDisasters] = useState<DisasterItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  /** Rango real del dataset (se actualiza al cargar) */
   const [yearBounds, setYearBounds] = useState<[number, number]>([1960, 2026]);
+  /** Playhead for timeline: filter uses [yearBounds[0], playYear] when timeline active */
+  const [playYear, setPlayYear] = useState<number>(2026);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const urlSyncedRef = useRef(false);
+  const skipNextUrlWrite = useRef(false);
 
-  const [filters, setFilters] = useState<FilterState>({
-    searchQuery: '',
-    categories: { ...ALL_CATEGORIES_ON },
-    yearRange: [1960, 2026],
-    minDeaths: 0,
-    viewMode: 'globe',
-    theme: 'dark',
-    representation: 'points',
-    selectedId: null,
-    hoveredId: null
+  const [filters, setFilters] = useState<FilterState>(() => {
+    // Hydrate from URL on first render
+    const { filterPatch, locale: urlLocale } = parseShareSearchParams(
+      typeof window !== 'undefined' ? window.location.search : ''
+    );
+    if (urlLocale) {
+      // defer setLocale to effect to avoid setState during render of parent
+      queueMicrotask(() => setLocale(urlLocale));
+    }
+    return {
+      searchQuery: '',
+      categories: { ...ALL_CATEGORIES_ON },
+      yearRange: [1960, 2026],
+      minDeaths: 0,
+      viewMode: 'globe',
+      theme: 'dark',
+      representation: 'points',
+      selectedId: null,
+      hoveredId: null,
+      ...filterPatch
+    };
   });
 
-  // Sync theme with document.documentElement class
   useEffect(() => {
     if (filters.theme === 'dark') {
       document.documentElement.classList.add('dark');
@@ -39,35 +55,67 @@ export function useDisasters() {
 
   useEffect(() => {
     fetch('/assets/aistudio/disasters_5b099630.json')
-      .then(res => {
+      .then((res) => {
         if (!res.ok) throw new Error('Failed to load disaster dataset');
         return res.json();
       })
       .then((data: DisasterItem[]) => {
         setDisasters(data);
         if (data.length > 0) {
-          const years = data.map(d => d.year).filter(y => !isNaN(y));
+          const years = data.map((d) => d.year).filter((y) => !isNaN(y));
           const minY = Math.min(...years);
           const maxY = Math.max(...years);
           setYearBounds([minY, maxY]);
-          setFilters(prev => ({
-            ...prev,
-            yearRange: [minY, maxY]
-          }));
+          setFilters((prev) => {
+            // Keep URL year range if already set from share link
+            const hasUrlYears =
+              typeof window !== 'undefined' &&
+              new URLSearchParams(window.location.search).has('year');
+            if (hasUrlYears) {
+              const [a, b] = prev.yearRange;
+              setPlayYear(b);
+              return prev;
+            }
+            setPlayYear(maxY);
+            return { ...prev, yearRange: [minY, maxY] };
+          });
         }
         setLoading(false);
+        urlSyncedRef.current = true;
       })
-      .catch(err => {
+      .catch((err) => {
         console.error(err);
         setError(err.message);
         setLoading(false);
       });
   }, []);
 
+  // Sync filters → URL (shareable)
+  useEffect(() => {
+    if (!urlSyncedRef.current || loading) return;
+    if (skipNextUrlWrite.current) {
+      skipNextUrlWrite.current = false;
+      return;
+    }
+    const params = buildShareSearchParams(filters, locale);
+    const qs = params.toString();
+    const next = qs ? `?${qs}` : window.location.pathname;
+    const current = window.location.search || '';
+    if ((qs ? `?${qs}` : '') !== current) {
+      window.history.replaceState(null, '', next);
+    }
+  }, [filters, locale, loading]);
+
+  // Timeline: effective year range ends at playYear
+  const effectiveYearRange: [number, number] = useMemo(
+    () => [filters.yearRange[0], Math.min(filters.yearRange[1], playYear)],
+    [filters.yearRange, playYear]
+  );
+
   const filteredDisasters = useMemo(() => {
-    return disasters.filter(item => {
+    return disasters.filter((item) => {
       if (!filters.categories[item.category]) return false;
-      if (item.year < filters.yearRange[0] || item.year > filters.yearRange[1]) return false;
+      if (item.year < effectiveYearRange[0] || item.year > effectiveYearRange[1]) return false;
       const deaths = item.deaths ?? 0;
       if (deaths < filters.minDeaths) return false;
 
@@ -81,7 +129,7 @@ export function useDisasters() {
 
       return true;
     });
-  }, [disasters, filters]);
+  }, [disasters, filters, effectiveYearRange]);
 
   const stats = useMemo(() => {
     const totalEvents = filteredDisasters.length;
@@ -91,20 +139,29 @@ export function useDisasters() {
       return mag > max ? mag : max;
     }, 0);
 
-    const byCategory = filteredDisasters.reduce((acc, curr) => {
-      acc[curr.category] = (acc[curr.category] || 0) + 1;
-      return acc;
-    }, {} as Record<string, number>);
+    const byCategory = filteredDisasters.reduce(
+      (acc, curr) => {
+        acc[curr.category] = (acc[curr.category] || 0) + 1;
+        return acc;
+      },
+      {} as Record<string, number>
+    );
 
     return { totalEvents, totalDeaths, maxMagnitude, byCategory };
   }, [filteredDisasters]);
 
   const updateFilters = useCallback((updater: Partial<FilterState>) => {
-    setFilters(prev => ({ ...prev, ...updater }));
+    setFilters((prev) => {
+      const next = { ...prev, ...updater };
+      if (updater.yearRange) {
+        setPlayYear(updater.yearRange[1]);
+      }
+      return next;
+    });
   }, []);
 
   const toggleCategory = useCallback((category: DisasterCategory) => {
-    setFilters(prev => ({
+    setFilters((prev) => ({
       ...prev,
       categories: {
         ...prev.categories,
@@ -114,28 +171,29 @@ export function useDisasters() {
   }, []);
 
   const setAllCategories = useCallback((value: boolean) => {
-    setFilters(prev => ({
+    setFilters((prev) => ({
       ...prev,
       categories: {
-        "Terremotos": value,
-        "Volcanes": value,
-        "Tormentas e inundaciones": value,
-        "Incendios": value,
-        "Accidentes de transporte": value
+        Terremotos: value,
+        Volcanes: value,
+        'Tormentas e inundaciones': value,
+        Incendios: value,
+        'Accidentes de transporte': value
       }
     }));
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setFilters(prev => ({
+    setFilters((prev) => ({
       ...prev,
       theme: prev.theme === 'dark' ? 'light' : 'dark'
     }));
   }, []);
 
-  /** Restablece búsqueda, años (al rango del dataset), min. fallecidos y categorías. */
   const resetFilters = useCallback(() => {
-    setFilters(prev => ({
+    setIsPlaying(false);
+    setPlayYear(yearBounds[1]);
+    setFilters((prev) => ({
       ...prev,
       searchQuery: '',
       categories: { ...ALL_CATEGORIES_ON },
@@ -146,6 +204,14 @@ export function useDisasters() {
     }));
   }, [yearBounds]);
 
+  const handlePlayYearChange = useCallback(
+    (year: number) => {
+      const clamped = Math.max(yearBounds[0], Math.min(yearBounds[1], year));
+      setPlayYear(clamped);
+    },
+    [yearBounds]
+  );
+
   return {
     disasters,
     filteredDisasters,
@@ -154,6 +220,10 @@ export function useDisasters() {
     filters,
     stats,
     yearBounds,
+    playYear,
+    isPlaying,
+    setIsPlaying,
+    setPlayYear: handlePlayYearChange,
     updateFilters,
     toggleCategory,
     setAllCategories,

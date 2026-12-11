@@ -6,7 +6,9 @@ import {
   DisasterCategory,
   CATEGORY_COLORS,
   ThemeMode,
-  RepresentationMode
+  RepresentationMode,
+  CameraState,
+  MapLayerVisibility
 } from '../types/disaster';
 
 interface MapViewProps {
@@ -17,6 +19,9 @@ interface MapViewProps {
   onHoverDisaster: (id: string | null) => void;
   theme: ThemeMode;
   representation: RepresentationMode;
+  camera: CameraState;
+  onCameraChange: (cam: Partial<CameraState>) => void;
+  layers: MapLayerVisibility;
 }
 
 const SOURCE_ID = 'disasters';
@@ -26,15 +31,6 @@ const LAYER_POINTS = 'disasters-points';
 const LAYER_SELECTED = 'disasters-selected';
 const LAYER_HEATMAP = 'disasters-heatmap';
 
-const CATEGORY_LIST: DisasterCategory[] = [
-  'Terremotos',
-  'Volcanes',
-  'Tormentas e inundaciones',
-  'Incendios',
-  'Accidentes de transporte'
-];
-
-/** MapLibre match expression: category → color */
 const categoryColorExpr: any = [
   'match',
   ['get', 'category'],
@@ -56,10 +52,7 @@ function toFeatureCollection(disasters: DisasterItem[]): GeoJSON.FeatureCollecti
     type: 'FeatureCollection',
     features: disasters.map((d) => ({
       type: 'Feature',
-      geometry: {
-        type: 'Point',
-        coordinates: [d.lon, d.lat]
-      },
+      geometry: { type: 'Point', coordinates: [d.lon, d.lat] },
       properties: {
         id: d.id,
         title: d.title,
@@ -82,11 +75,56 @@ function styleUrlForTheme(theme: ThemeMode): string {
     : 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json';
 }
 
-function addDisasterLayers(
-  map: maplibregl.Map,
-  representation: RepresentationMode,
-  showHeatmap: boolean
-) {
+function radiusExpr(representation: RepresentationMode): any {
+  return representation === 'bars'
+    ? [
+        'interpolate',
+        ['linear'],
+        ['log10', ['+', ['get', 'deaths'], 1]],
+        0,
+        6,
+        2,
+        12,
+        3,
+        18,
+        4,
+        26
+      ]
+    : [
+        'interpolate',
+        ['linear'],
+        ['log10', ['+', ['get', 'deaths'], 1]],
+        0,
+        4,
+        2,
+        7,
+        3,
+        11,
+        4,
+        16
+      ];
+}
+
+function popupHtml(props: Record<string, unknown>): string {
+  const cat = String(props.category ?? '');
+  const color = CATEGORY_COLORS[cat as DisasterCategory]?.hex ?? '#EF4444';
+  const title = String(props.title ?? '');
+  const date = String(props.date ?? '');
+  const deaths = Number(props.deaths ?? 0);
+  const mag = props.magnitude ? `${props.magnitude} M` : 'N/D';
+  return `
+    <div style="font-family:system-ui,sans-serif;min-width:180px;max-width:260px;">
+      <div style="font-size:10px;text-transform:uppercase;font-weight:700;color:${color};margin-bottom:2px;">${cat}</div>
+      <div style="font-size:13px;font-weight:700;line-height:1.3;margin-bottom:6px;color:#0f172a;">${title}</div>
+      <div style="font-size:11px;color:#64748b;">${date}</div>
+      <div style="display:flex;gap:12px;margin-top:8px;font-size:11px;color:#334155;">
+        <span><strong>${deaths.toLocaleString()}</strong> fallecidos</span>
+        <span>Mag. <strong>${mag}</strong></span>
+      </div>
+    </div>`;
+}
+
+function addDisasterLayers(map: maplibregl.Map, representation: RepresentationMode) {
   if (map.getSource(SOURCE_ID)) return;
 
   map.addSource(SOURCE_ID, {
@@ -100,7 +138,6 @@ function addDisasterLayers(
     }
   });
 
-  // Heatmap (under points; low opacity)
   map.addLayer({
     id: LAYER_HEATMAP,
     type: 'heatmap',
@@ -139,11 +176,10 @@ function addDisasterLayers(
         'rgba(185,28,28,0.9)'
       ],
       'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 0, 12, 9, 28],
-      'heatmap-opacity': showHeatmap ? 0.55 : 0
+      'heatmap-opacity': 0.55
     }
   });
 
-  // Cluster circles
   map.addLayer({
     id: LAYER_CLUSTERS,
     type: 'circle',
@@ -161,24 +197,13 @@ function addDisasterLayers(
         500,
         '#b91c1c'
       ],
-      'circle-radius': [
-        'step',
-        ['get', 'point_count'],
-        16,
-        25,
-        22,
-        100,
-        30,
-        500,
-        38
-      ],
+      'circle-radius': ['step', ['get', 'point_count'], 16, 25, 22, 100, 30, 500, 38],
       'circle-stroke-width': 2,
       'circle-stroke-color': 'rgba(255,255,255,0.85)',
       'circle-opacity': 0.9
     }
   });
 
-  // Cluster count labels
   map.addLayer({
     id: LAYER_CLUSTER_COUNT,
     type: 'symbol',
@@ -189,40 +214,8 @@ function addDisasterLayers(
       'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
       'text-size': 12
     },
-    paint: {
-      'text-color': '#ffffff'
-    }
+    paint: { 'text-color': '#ffffff' }
   });
-
-  // Unclustered points — size by deaths / representation
-  const radiusExpr: any =
-    representation === 'bars'
-      ? [
-          'interpolate',
-          ['linear'],
-          ['log10', ['+', ['get', 'deaths'], 1]],
-          0,
-          6,
-          2,
-          12,
-          3,
-          18,
-          4,
-          26
-        ]
-      : [
-          'interpolate',
-          ['linear'],
-          ['log10', ['+', ['get', 'deaths'], 1]],
-          0,
-          4,
-          2,
-          7,
-          3,
-          11,
-          4,
-          16
-        ];
 
   map.addLayer({
     id: LAYER_POINTS,
@@ -231,14 +224,13 @@ function addDisasterLayers(
     filter: ['!', ['has', 'point_count']],
     paint: {
       'circle-color': categoryColorExpr,
-      'circle-radius': radiusExpr,
+      'circle-radius': radiusExpr(representation),
       'circle-stroke-width': 1.5,
       'circle-stroke-color': 'rgba(255,255,255,0.9)',
       'circle-opacity': 0.92
     }
   });
 
-  // Selected highlight (ring)
   map.addLayer({
     id: LAYER_SELECTED,
     type: 'circle',
@@ -262,37 +254,16 @@ function addDisasterLayers(
   });
 }
 
-function updatePointRadius(map: maplibregl.Map, representation: RepresentationMode) {
-  if (!map.getLayer(LAYER_POINTS)) return;
-  const radiusExpr: any =
-    representation === 'bars'
-      ? [
-          'interpolate',
-          ['linear'],
-          ['log10', ['+', ['get', 'deaths'], 1]],
-          0,
-          6,
-          2,
-          12,
-          3,
-          18,
-          4,
-          26
-        ]
-      : [
-          'interpolate',
-          ['linear'],
-          ['log10', ['+', ['get', 'deaths'], 1]],
-          0,
-          4,
-          2,
-          7,
-          3,
-          11,
-          4,
-          16
-        ];
-  map.setPaintProperty(LAYER_POINTS, 'circle-radius', radiusExpr);
+function applyLayerVisibility(map: maplibregl.Map, layers: MapLayerVisibility) {
+  const setVis = (id: string, on: boolean) => {
+    if (!map.getLayer(id)) return;
+    map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+  };
+  setVis(LAYER_HEATMAP, layers.heatmap);
+  setVis(LAYER_CLUSTERS, layers.clusters);
+  setVis(LAYER_CLUSTER_COUNT, layers.clusters);
+  setVis(LAYER_POINTS, layers.points);
+  setVis(LAYER_SELECTED, layers.points);
 }
 
 function setSelectedFilter(map: maplibregl.Map, selectedId: string | null) {
@@ -306,9 +277,7 @@ function setSelectedFilter(map: maplibregl.Map, selectedId: string | null) {
 
 function setData(map: maplibregl.Map, disasters: DisasterItem[]) {
   const source = map.getSource(SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
-  if (source) {
-    source.setData(toFeatureCollection(disasters));
-  }
+  if (source) source.setData(toFeatureCollection(disasters));
 }
 
 export const MapView: React.FC<MapViewProps> = ({
@@ -318,23 +287,32 @@ export const MapView: React.FC<MapViewProps> = ({
   hoveredId,
   onHoverDisaster,
   theme,
-  representation
+  representation,
+  camera,
+  onCameraChange,
+  layers
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<maplibregl.Map | null>(null);
+  const popupRef = useRef<maplibregl.Popup | null>(null);
   const themeInitRef = useRef(true);
+  const suppressMoveEmit = useRef(false);
   const disastersRef = useRef(disasters);
   const selectedIdRef = useRef(selectedId);
   const representationRef = useRef(representation);
+  const layersRef = useRef(layers);
   const onSelectRef = useRef(onSelectDisaster);
   const onHoverRef = useRef(onHoverDisaster);
+  const onCameraRef = useRef(onCameraChange);
   const disasterByIdRef = useRef<Map<string, DisasterItem>>(new Map());
 
   disastersRef.current = disasters;
   selectedIdRef.current = selectedId;
   representationRef.current = representation;
+  layersRef.current = layers;
   onSelectRef.current = onSelectDisaster;
   onHoverRef.current = onHoverDisaster;
+  onCameraRef.current = onCameraChange;
 
   useEffect(() => {
     const m = new Map<string, DisasterItem>();
@@ -342,29 +320,47 @@ export const MapView: React.FC<MapViewProps> = ({
     disasterByIdRef.current = m;
   }, [disasters]);
 
-  // Init map once
+  // Init once
   useEffect(() => {
     if (!mapContainerRef.current) return;
 
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
       style: styleUrlForTheme(theme),
-      center: [0, 20],
-      zoom: 1.8,
+      center: [camera.lng, camera.lat],
+      zoom: camera.zoom,
       attributionControl: true
     });
 
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), 'top-right');
     mapInstanceRef.current = map;
 
-    const onLoad = () => {
-      addDisasterLayers(map, representationRef.current, true);
+    popupRef.current = new maplibregl.Popup({
+      closeButton: true,
+      closeOnClick: false,
+      maxWidth: '280px',
+      className: 'disaster-popup'
+    });
+
+    map.on('load', () => {
+      addDisasterLayers(map, representationRef.current);
       setData(map, disastersRef.current);
       setSelectedFilter(map, selectedIdRef.current);
-    };
-    map.on('load', onLoad);
+      applyLayerVisibility(map, layersRef.current);
+    });
 
-    // Cluster click → zoom in
+    // Camera emit
+    map.on('moveend', () => {
+      if (suppressMoveEmit.current) return;
+      const c = map.getCenter();
+      onCameraRef.current({
+        lat: c.lat,
+        lng: c.lng,
+        zoom: map.getZoom()
+      });
+    });
+
+    // Cluster click → expand
     map.on('click', LAYER_CLUSTERS, (e) => {
       const features = map.queryRenderedFeatures(e.point, { layers: [LAYER_CLUSTERS] });
       if (!features.length) return;
@@ -378,42 +374,55 @@ export const MapView: React.FC<MapViewProps> = ({
       });
     });
 
-    // Point click → select disaster
+    // Point click → select + popup
     map.on('click', LAYER_POINTS, (e) => {
       const f = e.features?.[0];
       if (!f?.properties?.id) return;
-      const item = disasterByIdRef.current.get(String(f.properties.id));
+      const id = String(f.properties.id);
+      const item = disasterByIdRef.current.get(id);
       if (item) onSelectRef.current(item);
+
+      const coords = (f.geometry as GeoJSON.Point).coordinates.slice() as [number, number];
+      popupRef.current
+        ?.setLngLat(coords)
+        .setHTML(popupHtml(f.properties as Record<string, unknown>))
+        .addTo(map);
     });
 
-    // Hover cursor + hoveredId
-    const setPointer = () => {
+    // Hover
+    map.on('mouseenter', LAYER_CLUSTERS, () => {
       map.getCanvas().style.cursor = 'pointer';
-    };
-    const clearPointer = () => {
-      map.getCanvas().style.cursor = '';
-      onHoverRef.current(null);
-    };
-
-    map.on('mouseenter', LAYER_CLUSTERS, setPointer);
+    });
     map.on('mouseleave', LAYER_CLUSTERS, () => {
       map.getCanvas().style.cursor = '';
     });
     map.on('mouseenter', LAYER_POINTS, (e) => {
-      setPointer();
+      map.getCanvas().style.cursor = 'pointer';
       const id = e.features?.[0]?.properties?.id;
       if (id) onHoverRef.current(String(id));
     });
-    map.on('mouseleave', LAYER_POINTS, clearPointer);
+    map.on('mouseleave', LAYER_POINTS, () => {
+      map.getCanvas().style.cursor = '';
+      onHoverRef.current(null);
+    });
+
+    // Close popup on empty map click
+    map.on('click', (e) => {
+      const hits = map.queryRenderedFeatures(e.point, {
+        layers: [LAYER_POINTS, LAYER_CLUSTERS].filter((id) => map.getLayer(id))
+      });
+      if (!hits.length) popupRef.current?.remove();
+    });
 
     return () => {
+      popupRef.current?.remove();
       map.remove();
       mapInstanceRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Theme change: setStyle clears sources/layers; re-add after style.load
+  // Theme
   useEffect(() => {
     if (themeInitRef.current) {
       themeInitRef.current = false;
@@ -421,61 +430,81 @@ export const MapView: React.FC<MapViewProps> = ({
     }
     const map = mapInstanceRef.current;
     if (!map) return;
-
     map.setStyle(styleUrlForTheme(theme));
     map.once('style.load', () => {
-      addDisasterLayers(map, representationRef.current, true);
+      addDisasterLayers(map, representationRef.current);
       setData(map, disastersRef.current);
-      updatePointRadius(map, representationRef.current);
+      map.setPaintProperty(LAYER_POINTS, 'circle-radius', radiusExpr(representationRef.current));
       setSelectedFilter(map, selectedIdRef.current);
+      applyLayerVisibility(map, layersRef.current);
     });
   }, [theme]);
 
-  // Data updates
+  // Data
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !map.isStyleLoaded()) return;
-    if (!map.getSource(SOURCE_ID)) {
-      addDisasterLayers(map, representationRef.current, true);
-    }
+    if (!map.getSource(SOURCE_ID)) addDisasterLayers(map, representationRef.current);
     setData(map, disasters);
   }, [disasters]);
 
-  // Representation → point radius
+  // Representation radius
   useEffect(() => {
     const map = mapInstanceRef.current;
-    if (!map || !map.getLayer(LAYER_POINTS)) return;
-    updatePointRadius(map, representation);
+    if (!map?.getLayer(LAYER_POINTS)) return;
+    map.setPaintProperty(LAYER_POINTS, 'circle-radius', radiusExpr(representation));
   }, [representation]);
 
-  // Selection ring
+  // Layer visibility (no React refilter)
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map?.isStyleLoaded()) return;
+    applyLayerVisibility(map, layers);
+  }, [layers]);
+
+  // Selection ring + flyTo + popup
+  const prevSelectedRef = useRef<string | null>(null);
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !map.isStyleLoaded()) return;
     setSelectedFilter(map, selectedId);
-  }, [selectedId]);
 
-  // Fly to selection only when selectedId changes (not on every filter refresh)
-  const prevSelectedRef = useRef<string | null>(null);
-  useEffect(() => {
-    const map = mapInstanceRef.current;
-    if (!map || !selectedId || selectedId === prevSelectedRef.current) {
-      prevSelectedRef.current = selectedId;
+    if (!selectedId) {
+      popupRef.current?.remove();
+      prevSelectedRef.current = null;
       return;
     }
+    if (selectedId === prevSelectedRef.current) return;
     prevSelectedRef.current = selectedId;
+
     const target = disasterByIdRef.current.get(selectedId);
-    if (target) {
-      map.flyTo({
-        center: [target.lon, target.lat],
-        zoom: Math.max(map.getZoom(), 6),
-        duration: 1400,
-        essential: true
-      });
-    }
+    if (!target) return;
+
+    suppressMoveEmit.current = true;
+    map.flyTo({
+      center: [target.lon, target.lat],
+      zoom: Math.max(map.getZoom(), 6),
+      duration: 1200,
+      essential: true
+    });
+    map.once('moveend', () => {
+      suppressMoveEmit.current = false;
+    });
+
+    popupRef.current
+      ?.setLngLat([target.lon, target.lat])
+      .setHTML(
+        popupHtml({
+          title: target.title,
+          category: target.category,
+          date: target.date,
+          deaths: target.deaths ?? 0,
+          magnitude: target.magnitude
+        })
+      )
+      .addTo(map);
   }, [selectedId]);
 
-  // Hover is tracked for potential external UI; map highlight uses selected ring primarily
   void hoveredId;
 
   return (
@@ -483,48 +512,5 @@ export const MapView: React.FC<MapViewProps> = ({
       ref={mapContainerRef}
       className={`absolute inset-0 w-full h-full ${theme === 'dark' ? 'bg-slate-950' : 'bg-slate-100'}`}
     />
-  );
-};
-
-/** Fixed legend for map/globe category colors + size scale */
-export const MapLegend: React.FC<{ theme: ThemeMode }> = ({ theme }) => {
-  return (
-    <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 pointer-events-none md:left-[22rem] md:translate-x-0">
-      <div className="pointer-events-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-xl px-4 py-3 text-slate-900 dark:text-slate-100 max-w-[min(100vw-2rem,20rem)]">
-        <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-          Leyenda
-        </div>
-        <div className="flex flex-wrap gap-x-3 gap-y-1.5 mb-2.5">
-          {CATEGORY_LIST.map((cat) => (
-            <div key={cat} className="flex items-center gap-1.5 text-[11px]">
-              <span
-                className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/40"
-                style={{ backgroundColor: CATEGORY_COLORS[cat].hex }}
-              />
-              <span className="text-slate-600 dark:text-slate-300 truncate max-w-[7.5rem]">
-                {cat}
-              </span>
-            </div>
-          ))}
-        </div>
-        <div className="flex items-center gap-3 pt-2 border-t border-slate-200 dark:border-slate-700/80 text-[10px] text-slate-500 dark:text-slate-400">
-          <span className="uppercase tracking-wide font-medium">Fallecidos</span>
-          <div className="flex items-center gap-1.5">
-            <span className="inline-block w-2 h-2 rounded-full bg-slate-400 dark:bg-slate-500" />
-            <span>pocos</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="inline-block w-3.5 h-3.5 rounded-full bg-slate-400 dark:bg-slate-500" />
-            <span>muchos</span>
-          </div>
-          <div className="flex items-center gap-1.5 ml-1">
-            <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-500 text-[9px] text-white font-bold">
-              12
-            </span>
-            <span>cluster</span>
-          </div>
-        </div>
-      </div>
-    </div>
   );
 };

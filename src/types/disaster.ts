@@ -1,8 +1,8 @@
-export type DisasterCategory = 
-  | "Terremotos" 
-  | "Volcanes" 
-  | "Tormentas e inundaciones" 
-  | "Incendios" 
+export type DisasterCategory =
+  | "Terremotos"
+  | "Volcanes"
+  | "Tormentas e inundaciones"
+  | "Incendios"
   | "Accidentes de transporte";
 
 export interface DisasterItem {
@@ -22,7 +22,8 @@ export interface DisasterItem {
 
 export type ViewMode = 'globe' | 'map';
 export type ThemeMode = 'dark' | 'light';
-export type RepresentationMode = 'points' | 'bars'; // Points vs 3D Columns/Bars (or scaled visual weights)
+/** points = marcadores; bars = hexabin 3D (globo) / círculos ponderados (mapa) */
+export type RepresentationMode = 'points' | 'bars';
 
 export interface FilterState {
   searchQuery: string;
@@ -36,14 +37,59 @@ export interface FilterState {
   hoveredId: string | null;
 }
 
-export const CATEGORY_COLORS: Record<DisasterCategory, { bg: string; text: string; hex: string; border: string }> = {
-  "Terremotos": {
+/** Cámara compartida globe ↔ map (lat/lon + altitud del globo o zoom del mapa) */
+export interface CameraState {
+  lat: number;
+  lng: number;
+  /** Altitud del globo (radio terrestre ≈ 1). Típico 0.5–2.5 */
+  altitude: number;
+  /** Zoom MapLibre (0–22). Se sincroniza con altitude al cambiar de vista */
+  zoom: number;
+}
+
+export interface MapLayerVisibility {
+  heatmap: boolean;
+  clusters: boolean;
+  points: boolean;
+}
+
+export const DEFAULT_CAMERA: CameraState = {
+  lat: 20,
+  lng: 0,
+  altitude: 2.2,
+  zoom: 1.8
+};
+
+export const DEFAULT_MAP_LAYERS: MapLayerVisibility = {
+  heatmap: true,
+  clusters: true,
+  points: true
+};
+
+/** Aprox. conversión altitude (globe) → zoom (map) */
+export function altitudeToZoom(altitude: number): number {
+  // altitude 2.5 → ~1.2, 1.5 → ~3, 0.8 → ~5, 0.3 → ~8
+  const z = 2.8 - Math.log2(Math.max(altitude, 0.08) + 0.15);
+  return Math.max(0.5, Math.min(12, z));
+}
+
+export function zoomToAltitude(zoom: number): number {
+  // inverso aproximado
+  const a = Math.pow(2, 2.8 - zoom) - 0.15;
+  return Math.max(0.15, Math.min(3.5, a));
+}
+
+export const CATEGORY_COLORS: Record<
+  DisasterCategory,
+  { bg: string; text: string; hex: string; border: string }
+> = {
+  Terremotos: {
     bg: "bg-red-500/10",
     text: "text-red-500 dark:text-red-400",
     hex: "#EF4444",
     border: "border-red-500/30"
   },
-  "Volcanes": {
+  Volcanes: {
     bg: "bg-orange-500/10",
     text: "text-orange-500 dark:text-orange-400",
     hex: "#F97316",
@@ -55,7 +101,7 @@ export const CATEGORY_COLORS: Record<DisasterCategory, { bg: string; text: strin
     hex: "#3B82F6",
     border: "border-blue-500/30"
   },
-  "Incendios": {
+  Incendios: {
     bg: "bg-amber-500/10",
     text: "text-amber-500 dark:text-amber-400",
     hex: "#F59E0B",
@@ -68,3 +114,11 @@ export const CATEGORY_COLORS: Record<DisasterCategory, { bg: string; text: strin
     border: "border-purple-500/30"
   }
 };
+
+export const CATEGORY_LIST: DisasterCategory[] = [
+  "Terremotos",
+  "Volcanes",
+  "Tormentas e inundaciones",
+  "Incendios",
+  "Accidentes de transporte"
+];

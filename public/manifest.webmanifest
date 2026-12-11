@@ -1,0 +1,25 @@
+{
+  "name": "Radar Global de Catástrofes",
+  "short_name": "Disaster Radar",
+  "description": "Visualización interactiva 3D/2D de catástrofes naturales e industriales a escala mundial",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#dc2626",
+  "lang": "es",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
