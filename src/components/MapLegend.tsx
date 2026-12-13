@@ -1,10 +1,10 @@
 import React from 'react';
 import { CATEGORY_COLORS, CATEGORY_LIST, ThemeMode } from '../types/disaster';
 
+/** Bottom-left: clears timeline (bottom-right) and sidebar */
 export const MapLegend: React.FC<{ theme: ThemeMode }> = ({ theme }) => {
   void theme;
   return (
-    {/* Bottom-left: clears timeline (bottom-right) and sidebar */}
     <div className="absolute bottom-3 left-3 z-30 pointer-events-none md:left-[22rem] max-w-[min(calc(100vw-8rem),18rem)]">
       <div className="pointer-events-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-xl px-4 py-3 text-slate-900 dark:text-slate-100 max-w-[min(100vw-2rem,20rem)]">
         <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">

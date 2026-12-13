@@ -48,8 +48,8 @@ Análisis del estado actual (dic 2026) y mejoras priorizadas para visualización
 ## Prioridad P1 — Visualización
 
 ### Globo 3D
-- Usar **hexabin / heatmap** o clustering cuando hay muchos puntos en la misma zona.
-- Modo **barras 3D reales** con `hexBin` o capas custom de Three.js (altura proporcional a log(deaths+1)).
+- [x] **Hexabin** en modo “Barras / Gráficos 3D” (`hexBinPointsData`, altura ∝ log(fallecidos)).
+- [x] Modo puntos con color por categoría; hexabin con color por peso agregado.
 - Arcos o líneas de tiempo (animación por año).
 - Labels HTML solo en hover/selección (ya está bien); evitar labels permanentes.
 - Texturas del globo: hostear en `public/` o en un CDN propio para no depender de unpkg en producción.
@@ -59,13 +59,13 @@ Análisis del estado actual (dic 2026) y mejoras priorizadas para visualización
 - [x] Sustituir marcadores DOM por **capas GeoJSON + circle/symbol + cluster** de MapLibre.
 - [x] Heatmap layer bajo los puntos (zoom bajo / densidad).
 - [x] Click en cluster → zoom de expansión; click en punto → selección (card).
-- [ ] Popups nativos de MapLibre (opcional; la card flotante ya cubre el detalle).
-- [ ] Control de capas (mostrar/ocultar por categoría sin refiltrar todo el estado React).
+- [x] Popups nativos de MapLibre (click en punto + al seleccionar).
+- [x] Control de capas (heatmap / clusters / puntos) sin refiltrar estado React.
 - Estilos Carto siguen siendo gratuitos; alternativa: MapTiler free tier o OpenFreeMap si se necesita más control.
 
 ### UX visual
 - [x] Leyenda de colores fija (mapa + globo) + escala de fallecidos y clusters.
-- Transición suave al cambiar globe ↔ map (estado de cámara compartido lat/lon/zoom).
+- [x] Cámara compartida globe ↔ map (`CameraState` lat/lng/altitude/zoom).
 - Skeleton / progressive loading del dataset (chunk o Web Worker).
 
 ---
@@ -77,8 +77,11 @@ Análisis del estado actual (dic 2026) y mejoras priorizadas para visualización
 - [x] MapView: capas vectoriales (sin DOM markers); hover/select sin rebuild de nodos.
 - Virtualizar lista de resultados si se añade un listado (react-window / tanstack-virtual).
 - Comprimir JSON (gzip en Vercel es automático) o partir por década y cargar bajo demanda.
-- Code-splitting: `React.lazy` para `GlobeView` y `MapView` (Three + MapLibre pesan).
-- Revisar bundle: `npm run build` + analizar con `rollup-plugin-visualizer`.
+- [x] Code-splitting: `React.lazy` + `Suspense` para `GlobeView` y `MapView`.
+- [x] Lazy de modales (Analytics / About / Privacy) al abrir.
+- [x] `manualChunks` en Vite: `vendor-globe`, `vendor-map`, `vendor-react`, etc.
+- [x] `MapLegend` extraído de `MapView` para no arrastrar MapLibre al shell.
+- Revisar bundle: `npm run build` + opcional `rollup-plugin-visualizer`.
 
 Objetivo orientativo: TTI < 3 s en desktop, mapa usable con 10k+ puntos.
 
@@ -108,14 +111,14 @@ No usar Gemini/OpenAI de pago para el core; si se quiere IA, limitar a free tier
 
 ## Prioridad P4 — Features de producto
 
-- Línea temporal (slider de año) con animación play/pause.
+- [x] Línea temporal (slider de año) con animación play/pause (`TimelineBar` + `playYear`).
 - Comparativa de dos periodos o dos categorías.
 - Export CSV/GeoJSON de la selección filtrada.
-- Compartir vista (query string: `?view=map&year=2020-2024&cat=Terremotos`).
-- PWA (manifest + service worker) para instalación en móvil.
-- i18n (ES/EN) — la UI ya está en español; titles del dataset mezclan EN/IDs.
-- Accesibilidad: contraste, focus traps en modales, `aria` en controles del mapa.
-- Tests mínimos: carga del JSON, filtros, smoke de build.
+- [x] Compartir vista (query string + botón Share; sync `history.replaceState`).
+- [x] PWA (`manifest.webmanifest` + `sw.js` + iconos).
+- [x] i18n ES/EN (`I18nContext`, toggle en header).
+- [x] Accesibilidad: skip link, `aria-*`, focus-visible, roles en header/timeline.
+- [x] Tests mínimos: `src/lib/filters.test.ts` (share URL + filtro de años) con Vitest.
 
 ---
 

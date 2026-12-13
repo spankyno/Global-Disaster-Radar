@@ -1,24 +1,25 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Global Disaster Visualizer 3D & 2D</title>
-    <meta name="description" content="Interactive 3D globe and 2D map visualization of natural and industrial disasters worldwide." />
-    <meta property="og:title" content="Global Disaster Visualizer 3D & 2D" />
-    <meta property="og:description" content="Interactive 3D globe and 2D map visualization of natural and industrial disasters worldwide." />
+    <meta name="theme-color" content="#dc2626" />
+    <title>Radar Global de Catástrofes · 3D &amp; 2D</title>
+    <meta name="description" content="Visualización interactiva 3D/2D de catástrofes naturales e industriales a escala mundial." />
+    <meta property="og:title" content="Radar Global de Catástrofes · 3D &amp; 2D" />
+    <meta property="og:description" content="Visualización interactiva 3D/2D de catástrofes naturales e industriales a escala mundial." />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="/og-image.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="/og-image.jpg" />
-    <!-- MapLibre CSS -->
-    <link href="https://unpkg.com/maplibre-gl@6.21.0/dist/maplibre-gl.css" rel="stylesheet" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-
