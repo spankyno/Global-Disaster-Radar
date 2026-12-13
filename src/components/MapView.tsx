@@ -1,6 +1,13 @@
 import React, { useEffect, useRef } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import * as maplibregl from 'maplibre-gl';
+/**
+ * Bundle the MapLibre worker with Vite (same origin).
+ * Loading the worker from unpkg/CDN fails with SecurityError on Vercel.
+ */
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-expect-error Vite worker query
+import MaplibreWorker from 'maplibre-gl/dist/maplibre-gl-csp-worker.js?worker';
 import {
   DisasterItem,
   DisasterCategory,
@@ -11,22 +18,9 @@ import {
   MapLayerVisibility
 } from '../types/disaster';
 
-// Vite/Vercel: default worker URL is broken after code-split — pin CSP worker from CDN
-const ML_VER =
-  (maplibregl as unknown as { getVersion?: () => string }).getVersion?.() || '5.6.0';
-const ML_WORKER = `https://unpkg.com/maplibre-gl@${ML_VER}/dist/maplibre-gl-csp-worker.js`;
-try {
-  const ml = maplibregl as unknown as {
-    setWorkerUrl?: (u: string) => void;
-    workerUrl?: string;
-  };
-  if (typeof ml.setWorkerUrl === 'function') {
-    ml.setWorkerUrl(ML_WORKER);
-  } else {
-    ml.workerUrl = ML_WORKER;
-  }
-} catch {
-  (maplibregl as unknown as { workerUrl: string }).workerUrl = ML_WORKER;
+{
+  const ml = maplibregl as unknown as { workerClass?: unknown };
+  ml.workerClass = MaplibreWorker;
 }
 
 interface MapViewProps {
