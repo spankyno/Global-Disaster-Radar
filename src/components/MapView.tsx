@@ -2,12 +2,13 @@ import React, { useEffect, useRef } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import * as maplibregl from 'maplibre-gl';
 /**
- * Bundle the MapLibre worker with Vite (same origin).
- * Loading the worker from unpkg/CDN fails with SecurityError on Vercel.
+ * Same-origin MapLibre worker.
+ * - unpkg CDN → SecurityError (cross-origin Worker)
+ * - workerClass = … → TypeError (bundled export is frozen / not extensible)
+ * Use setWorkerUrl() with a same-origin asset instead.
  */
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-expect-error Vite worker query
-import MaplibreWorker from 'maplibre-gl/dist/maplibre-gl-csp-worker.js?worker';
+// @ts-expect-error Vite ?url
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-csp-worker.js?url';
 import {
   DisasterItem,
   DisasterCategory,
@@ -18,9 +19,29 @@ import {
   MapLayerVisibility
 } from '../types/disaster';
 
-{
-  const ml = maplibregl as unknown as { workerClass?: unknown };
-  ml.workerClass = MaplibreWorker;
+function registerMaplibreWorker(url: string): boolean {
+  const ml = maplibregl as unknown as {
+    setWorkerUrl?: (u: string) => void;
+    config?: { WORKER_URL?: string };
+  };
+  if (typeof ml.setWorkerUrl === 'function') {
+    ml.setWorkerUrl(url);
+    return true;
+  }
+  if (ml.config && typeof ml.config === 'object') {
+    try {
+      ml.config.WORKER_URL = url;
+      return true;
+    } catch {
+      /* frozen config */
+    }
+  }
+  return false;
+}
+
+// Vite-emitted asset first; public/ copy as fallback
+if (!registerMaplibreWorker(maplibreWorkerUrl)) {
+  registerMaplibreWorker('/maplibre-gl-csp-worker.js');
 }
 
 interface MapViewProps {
