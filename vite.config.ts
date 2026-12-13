@@ -29,11 +29,18 @@ export default defineConfig(() => {
       }
     },
     build: {
-      // Separate heavy 3D / map vendors so the main app shell stays small
+      // MapLibre worker must stay as its own ES module (same-origin)
+      worker: {
+        format: 'es'
+      },
       rollupOptions: {
         output: {
           manualChunks(id: string) {
             if (id.includes('node_modules')) {
+              // Keep worker out of the map vendor chunk
+              if (id.includes('maplibre-gl') && id.includes('worker')) {
+                return undefined;
+              }
               if (
                 id.includes('three') ||
                 id.includes('globe.gl') ||
@@ -58,8 +65,10 @@ export default defineConfig(() => {
           }
         }
       },
-      // Reasonable warning threshold; globe chunk will still be large
       chunkSizeWarningLimit: 900
+    },
+    optimizeDeps: {
+      exclude: ['maplibre-gl']
     },
     server: {
       hmr: process.env.DISABLE_HMR !== 'true',
