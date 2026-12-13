@@ -11,6 +11,24 @@ import {
   MapLayerVisibility
 } from '../types/disaster';
 
+// Vite/Vercel: default worker URL is broken after code-split — pin CSP worker from CDN
+const ML_VER =
+  (maplibregl as unknown as { getVersion?: () => string }).getVersion?.() || '5.6.0';
+const ML_WORKER = `https://unpkg.com/maplibre-gl@${ML_VER}/dist/maplibre-gl-csp-worker.js`;
+try {
+  const ml = maplibregl as unknown as {
+    setWorkerUrl?: (u: string) => void;
+    workerUrl?: string;
+  };
+  if (typeof ml.setWorkerUrl === 'function') {
+    ml.setWorkerUrl(ML_WORKER);
+  } else {
+    ml.workerUrl = ML_WORKER;
+  }
+} catch {
+  (maplibregl as unknown as { workerUrl: string }).workerUrl = ML_WORKER;
+}
+
 interface MapViewProps {
   disasters: DisasterItem[];
   selectedId: string | null;
@@ -440,12 +458,18 @@ export const MapView: React.FC<MapViewProps> = ({
     });
   }, [theme]);
 
-  // Data
+  // Data (debounced — timeline steps would otherwise thrash the main thread)
   useEffect(() => {
     const map = mapInstanceRef.current;
-    if (!map || !map.isStyleLoaded()) return;
-    if (!map.getSource(SOURCE_ID)) addDisasterLayers(map, representationRef.current);
-    setData(map, disasters);
+    if (!map) return;
+    const t = window.setTimeout(() => {
+      if (!mapInstanceRef.current) return;
+      const m = mapInstanceRef.current;
+      if (!m.isStyleLoaded()) return;
+      if (!m.getSource(SOURCE_ID)) addDisasterLayers(m, representationRef.current);
+      setData(m, disasters);
+    }, 60);
+    return () => clearTimeout(t);
   }, [disasters]);
 
   // Representation radius

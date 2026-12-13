@@ -21,17 +21,31 @@ interface GlobeViewProps {
 }
 
 type HexBin = {
-  points: DisasterItem[];
-  sumWeight: number;
-  center: { lat: number; lng: number };
+  points?: DisasterItem[];
+  sumWeight?: number;
+  center?: { lat: number; lng: number };
 };
 
 function weightColor(sumWeight: number): string {
-  // log scale: few deaths → amber, many → deep red
-  const t = Math.min(1, Math.log10(sumWeight + 1) / 5);
+  const t = Math.min(1, Math.log10((sumWeight || 0) + 1) / 5);
   if (t < 0.33) return '#F59E0B';
   if (t < 0.66) return '#F97316';
   return '#EF4444';
+}
+
+function isValidPoint(d: unknown): d is DisasterItem {
+  if (!d || typeof d !== 'object') return false;
+  const p = d as DisasterItem;
+  return (
+    typeof p.lat === 'number' &&
+    typeof p.lon === 'number' &&
+    !Number.isNaN(p.lat) &&
+    !Number.isNaN(p.lon)
+  );
+}
+
+function sanitize(data: DisasterItem[]): DisasterItem[] {
+  return data.filter(isValidPoint);
 }
 
 export const GlobeView: React.FC<GlobeViewProps> = ({
@@ -55,8 +69,9 @@ export const GlobeView: React.FC<GlobeViewProps> = ({
   const onCameraRef = useRef(onCameraChange);
   const disastersRef = useRef(disasters);
   const refreshRafRef = useRef<number | null>(null);
-  const cameraInitRef = useRef(false);
+  const dataDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const suppressCameraEmit = useRef(false);
+  const mountedRef = useRef(true);
 
   selectedIdRef.current = selectedId;
   hoveredIdRef.current = hoveredId;
@@ -71,120 +86,140 @@ export const GlobeView: React.FC<GlobeViewProps> = ({
     refreshRafRef.current = requestAnimationFrame(() => {
       refreshRafRef.current = null;
       const globe = globeInstanceRef.current;
-      if (!globe) return;
-      if (representationRef.current === 'bars') {
-        // hex mode: no per-point refresh needed for hover selection of points
-        return;
+      if (!globe || !mountedRef.current) return;
+      if (representationRef.current === 'bars') return;
+      try {
+        globe.pointsData(sanitize(disastersRef.current));
+      } catch {
+        /* ignore transient three-globe errors */
       }
-      globe.pointsData(disastersRef.current);
     });
   };
 
-  const applyRepresentation = (globe: any, rep: RepresentationMode, data: DisasterItem[]) => {
-    if (rep === 'bars') {
-      // Hexabin columns
-      globe
-        .pointsData([])
-        .hexBinPointsData(data)
-        .hexBinPointLat((d: DisasterItem) => d.lat)
-        .hexBinPointLng((d: DisasterItem) => d.lon)
-        .hexBinPointWeight((d: DisasterItem) => Math.max(1, d.deaths || 1))
-        .hexBinResolution(3)
-        .hexMargin(0.15)
-        .hexAltitude((d: HexBin) =>
-          Math.min(0.45, 0.02 + Math.log10(d.sumWeight + 1) * 0.06)
-        )
-        .hexTopColor((d: HexBin) => weightColor(d.sumWeight))
-        .hexSideColor((d: HexBin) => weightColor(d.sumWeight))
-        .hexLabel((d: HexBin) => {
-          const n = d.points?.length ?? 0;
-          const deaths = Math.round(d.sumWeight);
-          return `
+  const applyRepresentation = (
+    globe: any,
+    rep: RepresentationMode,
+    data: DisasterItem[]
+  ) => {
+    const safe = sanitize(data);
+    try {
+      if (rep === 'bars') {
+        globe
+          .pointsData([])
+          .hexBinPointsData(safe)
+          .hexBinPointLat((d: DisasterItem | undefined) => d?.lat ?? 0)
+          .hexBinPointLng((d: DisasterItem | undefined) => d?.lon ?? 0)
+          .hexBinPointWeight((d: DisasterItem | undefined) =>
+            Math.max(1, d?.deaths || 1)
+          )
+          .hexBinResolution(3)
+          .hexMargin(0.15)
+          .hexAltitude((d: HexBin | undefined) =>
+            Math.min(0.45, 0.02 + Math.log10((d?.sumWeight ?? 0) + 1) * 0.06)
+          )
+          .hexTopColor((d: HexBin | undefined) => weightColor(d?.sumWeight ?? 0))
+          .hexSideColor((d: HexBin | undefined) => weightColor(d?.sumWeight ?? 0))
+          .hexLabel((d: HexBin | undefined) => {
+            if (!d) return '';
+            const n = d.points?.length ?? 0;
+            const deaths = Math.round(d.sumWeight ?? 0);
+            const lat = d.center?.lat;
+            const lng = d.center?.lng;
+            const coords =
+              lat != null && lng != null
+                ? `${lat.toFixed(1)}°, ${lng.toFixed(1)}°`
+                : '';
+            return `
             <div style="background:rgba(15,23,42,0.95);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,0.15);padding:10px 14px;border-radius:12px;color:#fff;font-family:sans-serif;max-width:220px;">
               <div style="font-size:10px;text-transform:uppercase;color:#F59E0B;font-weight:bold;margin-bottom:2px;">Hexabin · ${n} eventos</div>
               <div style="font-size:12px;color:#94A3B8;">Σ fallecidos ≈ ${deaths.toLocaleString()}</div>
-              <div style="font-size:11px;color:#64748B;margin-top:2px;">${d.center.lat.toFixed(1)}°, ${d.center.lng.toFixed(1)}°</div>
+              ${coords ? `<div style="font-size:11px;color:#64748B;margin-top:2px;">${coords}</div>` : ''}
             </div>`;
-        })
-        .onHexClick((d: HexBin) => {
-          // Select the deadliest event in the bin
-          if (!d.points?.length) return;
-          const best = [...d.points].sort(
-            (a, b) => (b.deaths || 0) - (a.deaths || 0)
-          )[0];
-          onSelectRef.current(best);
-        })
-        .onHexHover((d: HexBin | null) => {
-          if (!d?.points?.length) {
-            onHoverRef.current(null);
-            return;
-          }
-          const best = [...d.points].sort(
-            (a, b) => (b.deaths || 0) - (a.deaths || 0)
-          )[0];
-          onHoverRef.current(best.id);
-        });
-    } else {
-      globe
-        .hexBinPointsData([])
-        .pointsData(data)
-        .pointLat((d: DisasterItem) => d.lat)
-        .pointLng((d: DisasterItem) => d.lon)
-        .pointColor((d: DisasterItem) => {
-          if (d.id === selectedIdRef.current) return '#FFFFFF';
-          if (d.id === hoveredIdRef.current) return '#FACC15';
-          return CATEGORY_COLORS[d.category]?.hex || '#EF4444';
-        })
-        .pointAltitude((d: DisasterItem) => {
-          if (d.id === selectedIdRef.current) return 0.3;
-          if (d.id === hoveredIdRef.current) return 0.2;
-          const deaths = d.deaths || 0;
-          return Math.min(0.15, 0.02 + Math.log10(deaths + 1) * 0.04);
-        })
-        .pointRadius((d: DisasterItem) => {
-          if (d.id === selectedIdRef.current) return 1.0;
-          if (d.id === hoveredIdRef.current) return 0.8;
-          const deaths = d.deaths || 0;
-          return Math.max(0.3, Math.min(0.7, 0.3 + deaths / 400));
-        })
-        .pointLabel((d: DisasterItem) => `
+          })
+          .onHexClick((d: HexBin | undefined) => {
+            if (!d?.points?.length) return;
+            const best = [...d.points].sort(
+              (a, b) => (b.deaths || 0) - (a.deaths || 0)
+            )[0];
+            if (best) onSelectRef.current(best);
+          })
+          .onHexHover((d: HexBin | null | undefined) => {
+            if (!d?.points?.length) {
+              onHoverRef.current(null);
+              return;
+            }
+            const best = [...d.points].sort(
+              (a, b) => (b.deaths || 0) - (a.deaths || 0)
+            )[0];
+            onHoverRef.current(best?.id ?? null);
+          });
+      } else {
+        globe
+          .hexBinPointsData([])
+          .pointsData(safe)
+          .pointLat((d: DisasterItem | undefined) => d?.lat ?? 0)
+          .pointLng((d: DisasterItem | undefined) => d?.lon ?? 0)
+          .pointColor((d: DisasterItem | undefined) => {
+            if (!d) return '#EF4444';
+            if (d.id === selectedIdRef.current) return '#FFFFFF';
+            if (d.id === hoveredIdRef.current) return '#FACC15';
+            return CATEGORY_COLORS[d.category]?.hex || '#EF4444';
+          })
+          .pointAltitude((d: DisasterItem | undefined) => {
+            if (!d) return 0.01;
+            if (d.id === selectedIdRef.current) return 0.3;
+            if (d.id === hoveredIdRef.current) return 0.2;
+            const deaths = d.deaths || 0;
+            return Math.min(0.15, 0.02 + Math.log10(deaths + 1) * 0.04);
+          })
+          .pointRadius((d: DisasterItem | undefined) => {
+            if (!d) return 0.2;
+            if (d.id === selectedIdRef.current) return 1.0;
+            if (d.id === hoveredIdRef.current) return 0.8;
+            const deaths = d.deaths || 0;
+            return Math.max(0.3, Math.min(0.7, 0.3 + deaths / 400));
+          })
+          .pointLabel((d: DisasterItem | undefined) => {
+            if (!d) return '';
+            return `
           <div style="background:rgba(15,23,42,0.95);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,0.15);padding:12px 16px;border-radius:12px;color:#fff;font-family:sans-serif;max-width:260px;box-shadow:0 15px 30px rgba(0,0,0,0.6);">
-            <div style="font-size:10px;text-transform:uppercase;color:#EF4444;font-weight:bold;margin-bottom:2px;">${d.category}</div>
-            <div style="font-size:13px;font-weight:bold;margin-bottom:4px;line-height:1.3;">${d.title}</div>
-            <div style="font-size:11px;color:#94A3B8;">${d.date}${d.deaths !== null ? ` · ${d.deaths.toLocaleString()} fallecidos` : ''}</div>
-          </div>`)
-        .onPointClick((d: DisasterItem) => onSelectRef.current(d))
-        .onPointHover((d: DisasterItem | null) =>
-          onHoverRef.current(d ? d.id : null)
-        );
+            <div style="font-size:10px;text-transform:uppercase;color:#EF4444;font-weight:bold;margin-bottom:2px;">${d.category ?? ''}</div>
+            <div style="font-size:13px;font-weight:bold;margin-bottom:4px;line-height:1.3;">${d.title ?? ''}</div>
+            <div style="font-size:11px;color:#94A3B8;">${d.date ?? ''}${d.deaths != null ? ` · ${d.deaths.toLocaleString()} fallecidos` : ''}</div>
+          </div>`;
+          })
+          .onPointClick((d: DisasterItem | undefined) => {
+            if (d) onSelectRef.current(d);
+          })
+          .onPointHover((d: DisasterItem | null | undefined) =>
+            onHoverRef.current(d?.id ?? null)
+          );
+      }
+    } catch (err) {
+      console.warn('[GlobeView] applyRepresentation', err);
     }
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     if (!globeContainerRef.current) return;
 
     const width = globeContainerRef.current.clientWidth;
     const height = globeContainerRef.current.clientHeight;
 
     const GlobeFn = (Globe as any)();
-    const globe = GlobeFn(globeContainerRef.current)
-      .width(width)
-      .height(height);
-
+    const globe = GlobeFn(globeContainerRef.current).width(width).height(height);
     globeInstanceRef.current = globe;
 
-    // Initial camera from shared state
     suppressCameraEmit.current = true;
     globe.pointOfView(
       { lat: camera.lat, lng: camera.lng, altitude: camera.altitude },
       0
     );
-    setTimeout(() => {
+    const camTimer = setTimeout(() => {
       suppressCameraEmit.current = false;
-      cameraInitRef.current = true;
-    }, 100);
+    }, 150);
 
-    // Emit camera changes (debounced via rAF)
     let camRaf: number | null = null;
     globe.onZoom(() => {
       if (suppressCameraEmit.current) return;
@@ -204,7 +239,7 @@ export const GlobeView: React.FC<GlobeViewProps> = ({
 
     const controls = globe.controls();
     controls.autoRotate = true;
-    controls.autoRotateSpeed = 0.4;
+    controls.autoRotateSpeed = 0.35;
     controls.enableZoom = true;
 
     applyRepresentation(globe, representationRef.current, disastersRef.current);
@@ -219,19 +254,17 @@ export const GlobeView: React.FC<GlobeViewProps> = ({
     window.addEventListener('resize', handleResize);
 
     return () => {
+      mountedRef.current = false;
+      clearTimeout(camTimer);
       window.removeEventListener('resize', handleResize);
-      if (refreshRafRef.current != null) {
-        cancelAnimationFrame(refreshRafRef.current);
-      }
-      if (globeContainerRef.current) {
-        globeContainerRef.current.innerHTML = '';
-      }
+      if (refreshRafRef.current != null) cancelAnimationFrame(refreshRafRef.current);
+      if (dataDebounceRef.current) clearTimeout(dataDebounceRef.current);
+      if (globeContainerRef.current) globeContainerRef.current.innerHTML = '';
       globeInstanceRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Theme textures
   useEffect(() => {
     const globe = globeInstanceRef.current;
     if (!globe) return;
@@ -248,39 +281,45 @@ export const GlobeView: React.FC<GlobeViewProps> = ({
     }
   }, [theme]);
 
-  // Data / representation
+  // Debounce data updates (timeline fires often — avoids freezes)
   useEffect(() => {
     const globe = globeInstanceRef.current;
     if (!globe) return;
-    applyRepresentation(globe, representation, disasters);
+    if (dataDebounceRef.current) clearTimeout(dataDebounceRef.current);
+    dataDebounceRef.current = setTimeout(() => {
+      if (!mountedRef.current || !globeInstanceRef.current) return;
+      applyRepresentation(globeInstanceRef.current, representation, disasters);
+    }, 80);
+    return () => {
+      if (dataDebounceRef.current) clearTimeout(dataDebounceRef.current);
+    };
   }, [disasters, representation]);
 
-  // Selection / hover refresh (points mode)
   useEffect(() => {
     schedulePointsRefresh();
   }, [selectedId, hoveredId]);
 
-  // Focus on selection
   useEffect(() => {
     const globe = globeInstanceRef.current;
     if (!globe || !selectedId) return;
     const target = disasters.find((d) => d.id === selectedId);
-    if (!target) return;
-    globe.controls().autoRotate = false;
-    suppressCameraEmit.current = true;
-    globe.pointOfView({ lat: target.lat, lng: target.lon, altitude: 1.5 }, 1500);
-    setTimeout(() => {
-      suppressCameraEmit.current = false;
-      onCameraRef.current({
-        lat: target.lat,
-        lng: target.lon,
-        altitude: 1.5
-      });
-    }, 1600);
+    if (!target || !isValidPoint(target)) return;
+    try {
+      globe.controls().autoRotate = false;
+      suppressCameraEmit.current = true;
+      globe.pointOfView({ lat: target.lat, lng: target.lon, altitude: 1.5 }, 1200);
+      setTimeout(() => {
+        suppressCameraEmit.current = false;
+        onCameraRef.current({
+          lat: target.lat,
+          lng: target.lon,
+          altitude: 1.5
+        });
+      }, 1300);
+    } catch {
+      /* ignore */
+    }
   }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // External camera (e.g. after switching from map) — only when view mounts with existing camera
-  // Handled at init; further external updates while on globe come from selection focus.
 
   return (
     <div
