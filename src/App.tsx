@@ -1,5 +1,6 @@
 import React, { useCallback, useState, Suspense, lazy } from 'react';
 import { useDisasters } from './hooks/useDisasters';
+import { useLiveEvents } from './hooks/useLiveEvents';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { LayerControl } from './components/LayerControl';
@@ -17,7 +18,6 @@ import {
   CameraState,
   MapLayerVisibility,
   DEFAULT_CAMERA,
-  DEFAULT_MAP_LAYERS,
   altitudeToZoom,
   zoomToAltitude
 } from './types/disaster';
@@ -51,6 +51,10 @@ export default function App() {
     playYear,
     isPlaying,
     setIsPlaying,
+    timelineMode,
+    setTimelineMode,
+    mapLayers,
+    setMapLayers,
     setPlayYear,
     updateFilters,
     toggleCategory,
@@ -63,9 +67,23 @@ export default function App() {
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [camera, setCamera] = useState<CameraState>(DEFAULT_CAMERA);
-  const [mapLayers, setMapLayers] = useState<MapLayerVisibility>(DEFAULT_MAP_LAYERS);
 
-  const selectedDisaster = disasters.find((d) => d.id === filters.selectedId) || null;
+  const live = useLiveEvents(mapLayers.live);
+  // La capa en vivo respeta categorías y búsqueda, pero no el rango histórico de años
+  const visibleLive = mapLayers.live
+    ? live.events.filter(
+        (d) =>
+          filters.categories[d.category] &&
+          (filters.searchQuery.trim() === '' ||
+            d.title.toLowerCase().includes(filters.searchQuery.toLowerCase()))
+      )
+    : [];
+  const visibleDisasters = [...filteredDisasters, ...visibleLive];
+
+  const selectedDisaster =
+    visibleDisasters.find((d) => d.id === filters.selectedId) ||
+    disasters.find((d) => d.id === filters.selectedId) ||
+    null;
 
   const handleSelectDisaster = useCallback(
     (disaster: DisasterItem) => {
@@ -157,7 +175,7 @@ export default function App() {
           updateFilters({ representation: rep })
         }
         onOpenAnalytics={() => setIsAnalyticsOpen(true)}
-        totalVisible={filteredDisasters.length}
+        totalVisible={visibleDisasters.length}
         totalEvents={disasters.length}
         filters={filters}
       />
@@ -174,7 +192,7 @@ export default function App() {
         >
           {filters.viewMode === 'globe' ? (
             <GlobeView
-              disasters={filteredDisasters}
+              disasters={visibleDisasters}
               selectedId={filters.selectedId}
               onSelectDisaster={handleSelectDisaster}
               hoveredId={filters.hoveredId}
@@ -186,7 +204,7 @@ export default function App() {
             />
           ) : (
             <MapView
-              disasters={filteredDisasters}
+              disasters={visibleDisasters}
               selectedId={filters.selectedId}
               onSelectDisaster={handleSelectDisaster}
               hoveredId={filters.hoveredId}
@@ -216,25 +234,38 @@ export default function App() {
           layers={mapLayers}
           onChange={handleMapLayersChange}
           theme={filters.theme}
-          visible={filters.viewMode === 'map'}
+          showMapLayers={filters.viewMode === 'map'}
+          liveStatus={{
+            loading: live.loading,
+            count: visibleLive.length,
+            errors: live.errors,
+            fetchedAt: live.fetchedAt,
+            onRefresh: live.refresh
+          }}
         />
 
-        <MapLegend theme={filters.theme} />
-
-        <TimelineBar
-          yearBounds={yearBounds}
-          playYear={playYear}
-          isPlaying={isPlaying}
-          onPlayYearChange={setPlayYear}
-          onPlayingChange={setIsPlaying}
-        />
+        {/* Leyenda encima del reproductor de tiempo, misma columna y ancho */}
+        <div className="absolute z-30 bottom-3 right-3 md:bottom-4 md:right-4 w-[min(calc(100vw-1.5rem),24rem)] flex flex-col gap-2 pointer-events-none">
+          <MapLegend theme={filters.theme} liveActive={mapLayers.live} />
+          <TimelineBar
+            yearBounds={yearBounds}
+            playYear={playYear}
+            isPlaying={isPlaying}
+            onPlayYearChange={setPlayYear}
+            onPlayingChange={setIsPlaying}
+            mode={timelineMode}
+            onModeChange={setTimelineMode}
+            visibleCount={filteredDisasters.length}
+            visibleDeaths={stats.totalDeaths}
+          />
+        </div>
 
         <DisasterCard
           disaster={selectedDisaster}
           onClose={() => updateFilters({ selectedId: null })}
         />
 
-        {filteredDisasters.length === 0 && (
+        {visibleDisasters.length === 0 && (
           <div
             className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 p-6 bg-white dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-700/80 rounded-2xl text-center shadow-2xl max-w-sm text-slate-900 dark:text-slate-100"
             role="status"

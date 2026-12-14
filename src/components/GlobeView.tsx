@@ -48,6 +48,15 @@ function sanitize(data: DisasterItem[]): DisasterItem[] {
   return data.filter(isValidPoint);
 }
 
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export const GlobeView: React.FC<GlobeViewProps> = ({
   disasters,
   selectedId,
@@ -186,6 +195,7 @@ export const GlobeView: React.FC<GlobeViewProps> = ({
             if (!d) return '#EF4444';
             if (d.id === selectedIdRef.current) return '#FFFFFF';
             if (d.id === hoveredIdRef.current) return '#FACC15';
+            if (d.isLive) return '#FFFFFF';
             return CATEGORY_COLORS[d.category]?.hex || '#EF4444';
           })
           .pointAltitude((d: DisasterItem | undefined) => {
@@ -199,6 +209,7 @@ export const GlobeView: React.FC<GlobeViewProps> = ({
             if (!d) return 0.2;
             if (d.id === selectedIdRef.current) return 1.0;
             if (d.id === hoveredIdRef.current) return 0.8;
+            if (d.isLive) return 0.55;
             const deaths = d.deaths || 0;
             return Math.max(0.3, Math.min(0.7, 0.3 + deaths / 400));
           })
@@ -206,9 +217,9 @@ export const GlobeView: React.FC<GlobeViewProps> = ({
             if (!d) return '';
             return `
           <div style="background:rgba(15,23,42,0.95);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,0.15);padding:12px 16px;border-radius:12px;color:#fff;font-family:sans-serif;max-width:260px;box-shadow:0 15px 30px rgba(0,0,0,0.6);">
-            <div style="font-size:10px;text-transform:uppercase;color:#EF4444;font-weight:bold;margin-bottom:2px;">${d.category ?? ''}</div>
-            <div style="font-size:13px;font-weight:bold;margin-bottom:4px;line-height:1.3;">${d.title ?? ''}</div>
-            <div style="font-size:11px;color:#94A3B8;">${d.date ?? ''}${d.deaths != null ? ` · ${d.deaths.toLocaleString()} fallecidos` : ''}</div>
+            <div style="font-size:10px;text-transform:uppercase;color:#EF4444;font-weight:bold;margin-bottom:2px;">${escapeHtml(d.category)}${d.isLive ? ` · EN VIVO (${escapeHtml(d.sourceName)})` : ''}</div>
+            <div style="font-size:13px;font-weight:bold;margin-bottom:4px;line-height:1.3;">${escapeHtml(d.title)}</div>
+            <div style="font-size:11px;color:#94A3B8;">${escapeHtml(d.date)}${d.deaths != null ? ` · ${d.deaths.toLocaleString('es-ES')} fallecidos` : ''}</div>
           </div>`;
           })
           .onPointClick((d: DisasterItem | undefined) => {

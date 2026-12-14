@@ -72,3 +72,37 @@ describe('filter logic (inline)', () => {
     expect(out.map((i) => i.year)).toEqual([2000, 2010]);
   });
 });
+
+describe('shareUrl: categorías nuevas y extras', () => {
+  it('escribe códigos cortos incluyendo industrial/nuclear (ind)', () => {
+    const categories = Object.fromEntries(
+      CATEGORY_LIST.map((c) => [c, c === 'Terremotos' || c === 'Accidentes industriales/nucleares'])
+    ) as FilterState['categories'];
+    const p = buildShareSearchParams({ ...baseFilters, categories }, 'es');
+    expect(p.get('cat')).toBe('eq,ind');
+    const { filterPatch } = parseShareSearchParams(p.toString());
+    expect(filterPatch.categories?.['Accidentes industriales/nucleares']).toBe(true);
+    expect(filterPatch.categories?.Incendios).toBe(false);
+  });
+
+  it('round-trip de play, tmode, layers, live e id', () => {
+    const p = buildShareSearchParams(
+      { ...baseFilters, viewMode: 'map', selectedId: 'Q486' },
+      'es',
+      {
+        playYear: 1990,
+        timelineMode: 'year',
+        layers: { heatmap: true, clusters: false, points: true, live: true }
+      }
+    );
+    expect(p.get('play')).toBe('1990');
+    expect(p.get('tmode')).toBe('year');
+    expect(p.get('layers')).toBe('heat,points');
+    expect(p.get('live')).toBe('1');
+    const parsed = parseShareSearchParams(p.toString());
+    expect(parsed.playYear).toBe(1990);
+    expect(parsed.timelineMode).toBe('year');
+    expect(parsed.layers).toEqual({ heatmap: true, clusters: false, points: true, live: true });
+    expect(parsed.filterPatch.selectedId).toBe('Q486');
+  });
+});

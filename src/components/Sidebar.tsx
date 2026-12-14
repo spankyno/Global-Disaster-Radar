@@ -16,9 +16,17 @@ import {
   Layers,
   CircleDot,
   Download,
-  FileJson
+  FileJson,
+  Factory
 } from 'lucide-react';
-import { DisasterCategory, DisasterItem, FilterState, CATEGORY_COLORS } from '../types/disaster';
+import {
+  DisasterCategory,
+  DisasterItem,
+  FilterState,
+  CATEGORY_COLORS,
+  CATEGORY_LIST,
+  CATEGORY_SHORT_LABELS
+} from '../types/disaster';
 import { downloadFilteredCsv, downloadFilteredGeoJSON } from '../lib/exportData';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -44,7 +52,8 @@ const CATEGORY_ICONS: Record<DisasterCategory, React.ReactNode> = {
   "Volcanes": <Mountain className="w-4 h-4 text-orange-500 dark:text-orange-400" />,
   "Tormentas e inundaciones": <Wind className="w-4 h-4 text-blue-500 dark:text-blue-400" />,
   "Incendios": <Flame className="w-4 h-4 text-amber-500 dark:text-amber-400" />,
-  "Accidentes de transporte": <AlertTriangle className="w-4 h-4 text-purple-500 dark:text-purple-400" />
+  "Accidentes de transporte": <AlertTriangle className="w-4 h-4 text-purple-500 dark:text-purple-400" />,
+  "Accidentes industriales/nucleares": <Factory className="w-4 h-4 text-teal-600 dark:text-teal-400" />
 };
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -62,13 +71,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [minYear, maxYear] = yearBounds;
 
-  const categories: DisasterCategory[] = [
-    "Terremotos",
-    "Volcanes",
-    "Tormentas e inundaciones",
-    "Incendios",
-    "Accidentes de transporte"
-  ];
+  const categories: DisasterCategory[] = CATEGORY_LIST;
 
   const handleYearMin = (value: number) => {
     const nextMin = Math.min(value, filters.yearRange[1]);
@@ -222,7 +225,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       <div className={`p-1.5 rounded-lg ${isSelected ? 'bg-white/80 dark:bg-slate-900/60' : 'bg-slate-200 dark:bg-slate-900/30'}`}>
                         {CATEGORY_ICONS[cat]}
                       </div>
-                      <span className="text-xs truncate max-w-[170px]">{cat}</span>
+                      <span className="text-xs truncate max-w-[170px]" title={cat}>{CATEGORY_SHORT_LABELS[cat]}</span>
                     </div>
                     <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-900/80 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-800">
                       {count}

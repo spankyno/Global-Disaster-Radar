@@ -2,15 +2,15 @@
 
 Visualización interactiva de catástrofes naturales e industriales a escala mundial: globo 3D (globe.gl + Three.js) y mapa 2D (MapLibre GL), con filtros, estadísticas y tema claro/oscuro.
 
-Dataset estático (~4.200 eventos, ~1960–2026) servido desde `public/`. **No requiere API keys** para funcionar.
+Dataset histórico limpio y auditado (**4.277 eventos, 1960–2026**) servido desde `public/data/disasters.json`, más capa en vivo opcional (USGS + NASA EONET). **No requiere API keys** ni variables de entorno.
 
 ## Stack
 
-- React 19 + TypeScript + Vite 8
+- React 19 + TypeScript + Vite 6
 - Tailwind CSS 4
 - globe.gl / Three.js (vista 3D)
 - MapLibre GL (vista 2D)
-- Lucide React, Motion, canvas-confetti
+- Lucide React, Motion
 
 ## Requisitos
 
@@ -51,7 +51,7 @@ Salida en `dist/`.
 7. **No hace falta** ninguna variable de entorno.
 8. Deploy.
 
-Mapas base: Carto (Positron / Dark Matter) vía CDN — gratuito y sin API key. Texturas del globo: unpkg/three-globe (CDN).
+Mapas base: Carto (Positron / Dark Matter) vía CDN — gratuito y sin API key. Texturas del globo en `public/globe/`. Capa en vivo: USGS (terremotos M2.5+, 24 h) y NASA EONET (eventos abiertos, 30 días), sin clave, con caché de 10 min en el navegador.
 
 ## Estructura relevante
 
@@ -69,15 +69,19 @@ src/
     AnalyticsModal.tsx    # Estadísticas
     AboutModal.tsx / PrivacyModal.tsx
 public/
-  assets/aistudio/disasters_5b099630.json   # Dataset
+  data/disasters.json     # Dataset histórico (4.277 eventos)
   og-image.jpg
 ```
 
 ## Notas técnicas
 
-- Ruta del dataset en runtime: `/assets/aistudio/disasters_5b099630.json` (archivos de `public/` se sirven en la raíz).
-- Categorías: Terremotos, Volcanes, Tormentas e inundaciones, Incendios, Accidentes de transporte.
-- Representación: puntos vs "barras"/ponderado (altura/radio según fallecidos).
+- Ruta del dataset en runtime: `/data/disasters.json` (archivos de `public/` se sirven en la raíz). El rewrite SPA de `vercel.json` excluye `/data/` para no devolver `index.html` en su lugar.
+- Categorías (6): Terremotos, Volcanes, Tormentas e inundaciones, Incendios, Accidentes de transporte y Accidentes industriales/nucleares (84 eventos: Bhopal, Chernóbil, Fukushima, Rana Plaza, Derna, Los Alfaques…).
+- Mapa 2D: clustering + heatmap + puntos (capas conmutables). Globo 3D: puntos o hexabin ponderado.
+- Reproductor temporal con slider, play/pause, velocidad 1×/2×/4× y modo acumulado o solo año; la leyenda va justo encima.
+- Code-split: globo (Three.js) y mapa (MapLibre) se cargan bajo demanda (`React.lazy`); la carga inicial solo trae el shell.
+- Query params compartibles: `?view=map&year=1970-2026&cat=eq,ind&play=1990&tmode=year&live=1&layers=heat,points&id=Q486` (códigos: eq, vol, storm, fire, trans, ind; los enlaces antiguos con nombres completos siguen funcionando).
+- Tests: `npm test` (Vitest) y tipos: `npm run lint`.
 
 ## Licencia / datos
 

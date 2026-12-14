@@ -1,5 +1,5 @@
 /* Lightweight SW — do not intercept workers / maps / opaque failures */
-const CACHE = 'gdr-v2';
+const CACHE = 'gdr-v3';
 const PRECACHE = ['/', '/manifest.webmanifest', '/og-image.jpg', '/icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {
@@ -53,6 +53,23 @@ self.addEventListener('fetch', (event) => {
         .catch(() =>
           caches.match(request).then((r) => r || caches.match('/'))
         )
+    );
+    return;
+  }
+
+  // Dataset histórico: stale-while-revalidate (1,1 MB, cambia poco)
+  if (url.pathname === '/data/disasters.json') {
+    event.respondWith(
+      caches.open(CACHE).then(async (cache) => {
+        const cached = await cache.match(request);
+        const network = fetch(request)
+          .then((res) => {
+            if (res.ok) cache.put(request, res.clone()).catch(() => undefined);
+            return res;
+          })
+          .catch(() => cached);
+        return cached || network;
+      })
     );
     return;
   }

@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { ViewMode, ThemeMode, RepresentationMode, FilterState } from '../types/disaster';
 import { useI18n } from '../i18n/I18nContext';
-import { buildShareUrl } from '../lib/shareUrl';
 
 interface HeaderProps {
   viewMode: ViewMode;
@@ -44,7 +43,8 @@ export const Header: React.FC<HeaderProps> = ({
   const [copied, setCopied] = useState(false);
 
   const handleShare = async () => {
-    const url = buildShareUrl(filters, locale);
+    // La URL ya lleva sincronizados filtros, timeline, capas y live (useDisasters)
+    const url = window.location.href;
     try {
       if (navigator.share) {
         await navigator.share({ title: t('appTitle'), url });

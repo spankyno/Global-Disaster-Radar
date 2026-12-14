@@ -27,7 +27,7 @@ export const DisasterCard: React.FC<DisasterCardProps> = ({ disaster, onClose })
   };
 
   return (
-    <div className="absolute bottom-6 right-6 z-40 w-80 sm:w-96 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl p-5 text-slate-900 dark:text-slate-100 animate-in fade-in slide-in-from-bottom-6 duration-300">
+    <div className="absolute bottom-[15rem] right-3 md:right-4 z-40 w-[min(calc(100vw-1.5rem),24rem)] max-h-[calc(100vh-22rem)] overflow-y-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl p-5 text-slate-900 dark:text-slate-100 animate-in fade-in slide-in-from-bottom-6 duration-300">
       {/* Cabecera */}
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -36,8 +36,18 @@ export const DisasterCard: React.FC<DisasterCardProps> = ({ disaster, onClose })
           </span>
           <span className="text-xs text-slate-500 dark:text-slate-400 font-mono flex items-center gap-1">
             <Calendar className="w-3 h-3" />
-            {disaster.date}
+            {disaster.datePrecision === 'year'
+              ? disaster.date.slice(0, 4)
+              : disaster.datePrecision === 'month'
+                ? disaster.date.slice(0, 7)
+                : disaster.date}
+            {disaster.datePrecision && disaster.datePrecision !== 'day' ? ' (aprox.)' : ''}
           </span>
+          {disaster.isLive && (
+            <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-md font-bold bg-red-600 text-white animate-pulse">
+              En vivo · {disaster.sourceName}
+            </span>
+          )}
         </div>
         <button
           onClick={onClose}
@@ -61,7 +71,17 @@ export const DisasterCard: React.FC<DisasterCardProps> = ({ disaster, onClose })
           <div>
             <div className="text-slate-500 dark:text-slate-400 text-[10px] uppercase">Fallecidos</div>
             <div className="font-mono font-bold">
-              {disaster.deaths !== null ? disaster.deaths.toLocaleString() : 'Desconocido'}
+              {disaster.deaths !== null
+                ? disaster.deaths.toLocaleString('es-ES')
+                : 'Desconocido'}
+              {disaster.deathsMin != null &&
+              disaster.deathsMax != null &&
+              disaster.deathsMax > disaster.deathsMin ? (
+                <span className="block text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                  rango {disaster.deathsMin.toLocaleString('es-ES')}–
+                  {disaster.deathsMax.toLocaleString('es-ES')}
+                </span>
+              ) : null}
             </div>
           </div>
         </div>
@@ -90,8 +110,17 @@ export const DisasterCard: React.FC<DisasterCardProps> = ({ disaster, onClose })
         )}
       </div>
 
-      {/* Enlace Wikipedia */}
-      {disaster.wikiTitle ? (
+      {/* Enlace a la fuente */}
+      {disaster.isLive && disaster.sourceUrl ? (
+        <button
+          onClick={() => window.open(disaster.sourceUrl, '_blank', 'noopener')}
+          className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-medium transition-colors shadow-lg shadow-red-600/20"
+        >
+          <Globe className="w-4 h-4" />
+          <span>Ver en {disaster.sourceName}</span>
+          <ExternalLink className="w-3.5 h-3.5 ml-1" />
+        </button>
+      ) : disaster.wikiTitle ? (
         <button
           onClick={handleWikiClick}
           className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-medium transition-colors shadow-lg shadow-red-600/20"

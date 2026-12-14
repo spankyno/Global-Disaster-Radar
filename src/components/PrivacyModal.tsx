@@ -11,7 +11,7 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({ isOpen, onClose }) =
 
   useEffect(() => {
     if (isOpen) {
-      fetch('/public/assets/aistudio/PoliticaPrivacidad_babec597.md')
+      fetch('/assets/aistudio/PoliticaPrivacidad_babec597.md')
         .then(res => res.text())
         .then(text => setContent(text))
         .catch(() => setContent('Error al cargar la política de privacidad.'));

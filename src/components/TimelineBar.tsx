@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useCallback } from 'react';
+import React, { useEffect, useRef, useCallback, useState } from 'react';
+import { TimelineMode } from '../types/disaster';
 import { Play, Pause, SkipBack } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -8,21 +9,35 @@ interface TimelineBarProps {
   isPlaying: boolean;
   onPlayYearChange: (year: number) => void;
   onPlayingChange: (playing: boolean) => void;
-  /** ms per year step — keep ≥500 to avoid UI freezes */
-  intervalMs?: number;
+  mode: TimelineMode;
+  onModeChange: (mode: TimelineMode) => void;
+  visibleCount: number;
+  visibleDeaths: number;
 }
 
 /**
- * Anchored bottom-right of the map area (above footer, clear of sidebar/legend).
+ * Reproductor temporal (storytelling): slider + play/pause + velocidad +
+ * modo acumulado / solo año. Se sitúa bajo la leyenda (ver App).
  */
+const SPEEDS = [
+  { label: '1×', ms: 550 },
+  { label: '2×', ms: 280 },
+  { label: '4×', ms: 140 }
+];
+
 export const TimelineBar: React.FC<TimelineBarProps> = ({
   yearBounds,
   playYear,
   isPlaying,
   onPlayYearChange,
   onPlayingChange,
-  intervalMs = 550
+  mode,
+  onModeChange,
+  visibleCount,
+  visibleDeaths
 }) => {
+  const [speedIdx, setSpeedIdx] = useState(0);
+  const intervalMs = SPEEDS[speedIdx].ms;
   const { t } = useI18n();
   const [minY, maxY] = yearBounds;
   const playYearRef = useRef(playYear);
@@ -59,16 +74,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
   const progress = maxY > minY ? ((playYear - minY) / (maxY - minY)) * 100 : 0;
 
   return (
-    <div
-      className="absolute z-30 pointer-events-none
-        bottom-3 right-3
-        left-auto
-        w-[min(calc(100vw-1.5rem),22rem)]
-        sm:w-[24rem]
-        md:bottom-4 md:right-4"
-      role="region"
-      aria-label={t('timeline')}
-    >
+    <div role="region" aria-label={t('timeline')}>
       <div className="pointer-events-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-xl px-3 py-2.5 text-slate-900 dark:text-slate-100">
         <div className="flex items-center gap-2">
           <button
@@ -130,6 +136,51 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
               aria-valuetext={String(playYear)}
             />
           </div>
+        </div>
+
+        <div className="flex items-center gap-2 mt-2 pt-2 border-t border-slate-200 dark:border-slate-700/80">
+          <div className="flex rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 text-[10px] font-medium">
+            <button
+              type="button"
+              onClick={() => onModeChange('cumulative')}
+              aria-pressed={mode === 'cumulative'}
+              className={`px-2 py-1 transition-colors ${
+                mode === 'cumulative'
+                  ? 'bg-red-600 text-white'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              Acumulado
+            </button>
+            <button
+              type="button"
+              onClick={() => onModeChange('year')}
+              aria-pressed={mode === 'year'}
+              className={`px-2 py-1 transition-colors ${
+                mode === 'year'
+                  ? 'bg-red-600 text-white'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              Solo año
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSpeedIdx((i) => (i + 1) % SPEEDS.length)}
+            className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[10px] font-mono font-bold text-slate-600 dark:text-slate-300 transition-colors"
+            aria-label="Velocidad de reproducción"
+            title="Velocidad de reproducción"
+          >
+            {SPEEDS[speedIdx].label}
+          </button>
+          <span className="ml-auto text-[10px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+            {mode === 'year' ? `En ${playYear}: ` : `Hasta ${playYear}: `}
+            <strong className="text-slate-700 dark:text-slate-200">
+              {visibleCount.toLocaleString('es-ES')}
+            </strong>{' '}
+            eventos · {visibleDeaths.toLocaleString('es-ES')} fallecidos
+          </span>
         </div>
       </div>
     </div>

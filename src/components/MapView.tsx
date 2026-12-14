@@ -7,12 +7,12 @@ import * as maplibregl from 'maplibre-gl';
  * - workerClass = … → TypeError (bundled export is frozen / not extensible)
  * Use setWorkerUrl() with a same-origin asset instead.
  */
-// @ts-expect-error Vite ?url
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-csp-worker.js?url';
 import {
   DisasterItem,
   DisasterCategory,
   CATEGORY_COLORS,
+  CATEGORY_LIST,
   ThemeMode,
   RepresentationMode,
   CameraState,
@@ -63,22 +63,24 @@ const LAYER_CLUSTER_COUNT = 'disasters-cluster-count';
 const LAYER_POINTS = 'disasters-points';
 const LAYER_SELECTED = 'disasters-selected';
 const LAYER_HEATMAP = 'disasters-heatmap';
+const LIVE_SOURCE_ID = 'disasters-live';
+const LAYER_LIVE = 'disasters-live-points';
 
 const categoryColorExpr: any = [
   'match',
   ['get', 'category'],
-  'Terremotos',
-  CATEGORY_COLORS['Terremotos'].hex,
-  'Volcanes',
-  CATEGORY_COLORS['Volcanes'].hex,
-  'Tormentas e inundaciones',
-  CATEGORY_COLORS['Tormentas e inundaciones'].hex,
-  'Incendios',
-  CATEGORY_COLORS['Incendios'].hex,
-  'Accidentes de transporte',
-  CATEGORY_COLORS['Accidentes de transporte'].hex,
+  ...CATEGORY_LIST.flatMap((c) => [c, CATEGORY_COLORS[c].hex]),
   '#EF4444'
 ];
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 function toFeatureCollection(disasters: DisasterItem[]): GeoJSON.FeatureCollection {
   return {
@@ -96,7 +98,9 @@ function toFeatureCollection(disasters: DisasterItem[]): GeoJSON.FeatureCollecti
         magnitude: d.magnitude,
         wikiTitle: d.wikiTitle,
         wikiLang: d.wikiLang,
-        approxLocation: d.approxLocation
+        approxLocation: d.approxLocation,
+        isLive: d.isLive ? 1 : 0,
+        sourceName: d.sourceName ?? ''
       }
     }))
   };
@@ -141,17 +145,20 @@ function radiusExpr(representation: RepresentationMode): any {
 function popupHtml(props: Record<string, unknown>): string {
   const cat = String(props.category ?? '');
   const color = CATEGORY_COLORS[cat as DisasterCategory]?.hex ?? '#EF4444';
-  const title = String(props.title ?? '');
-  const date = String(props.date ?? '');
+  const title = escapeHtml(props.title);
+  const date = escapeHtml(props.date);
   const deaths = Number(props.deaths ?? 0);
-  const mag = props.magnitude ? `${props.magnitude} M` : 'N/D';
+  const mag = props.magnitude ? `${escapeHtml(props.magnitude)} M` : 'N/D';
+  const liveBadge = props.isLive
+    ? `<span style="background:#dc2626;color:#fff;border-radius:4px;padding:1px 5px;font-size:9px;font-weight:700;margin-left:6px;">EN VIVO · ${escapeHtml(props.sourceName)}</span>`
+    : '';
   return `
     <div style="font-family:system-ui,sans-serif;min-width:180px;max-width:260px;">
-      <div style="font-size:10px;text-transform:uppercase;font-weight:700;color:${color};margin-bottom:2px;">${cat}</div>
+      <div style="font-size:10px;text-transform:uppercase;font-weight:700;color:${color};margin-bottom:2px;">${escapeHtml(cat)}${liveBadge}</div>
       <div style="font-size:13px;font-weight:700;line-height:1.3;margin-bottom:6px;color:#0f172a;">${title}</div>
       <div style="font-size:11px;color:#64748b;">${date}</div>
       <div style="display:flex;gap:12px;margin-top:8px;font-size:11px;color:#334155;">
-        <span><strong>${deaths.toLocaleString()}</strong> fallecidos</span>
+        <span><strong>${deaths.toLocaleString('es-ES')}</strong> fallecidos</span>
         <span>Mag. <strong>${mag}</strong></span>
       </div>
     </div>`;
@@ -159,6 +166,12 @@ function popupHtml(props: Record<string, unknown>): string {
 
 function addDisasterLayers(map: maplibregl.Map, representation: RepresentationMode) {
   if (map.getSource(SOURCE_ID)) return;
+
+  // Capa en vivo (USGS/EONET): fuente separada, sin clustering histórico
+  map.addSource(LIVE_SOURCE_ID, {
+    type: 'geojson',
+    data: { type: 'FeatureCollection', features: [] }
+  });
 
   map.addSource(SOURCE_ID, {
     type: 'geojson',
@@ -265,6 +278,19 @@ function addDisasterLayers(map: maplibregl.Map, representation: RepresentationMo
   });
 
   map.addLayer({
+    id: LAYER_LIVE,
+    type: 'circle',
+    source: LIVE_SOURCE_ID,
+    paint: {
+      'circle-color': categoryColorExpr,
+      'circle-radius': 7,
+      'circle-stroke-width': 2.5,
+      'circle-stroke-color': '#ffffff',
+      'circle-opacity': 0.95
+    }
+  });
+
+  map.addLayer({
     id: LAYER_SELECTED,
     type: 'circle',
     source: SOURCE_ID,
@@ -297,6 +323,7 @@ function applyLayerVisibility(map: maplibregl.Map, layers: MapLayerVisibility) {
   setVis(LAYER_CLUSTER_COUNT, layers.clusters);
   setVis(LAYER_POINTS, layers.points);
   setVis(LAYER_SELECTED, layers.points);
+  setVis(LAYER_LIVE, layers.live);
 }
 
 function setSelectedFilter(map: maplibregl.Map, selectedId: string | null) {
@@ -310,7 +337,9 @@ function setSelectedFilter(map: maplibregl.Map, selectedId: string | null) {
 
 function setData(map: maplibregl.Map, disasters: DisasterItem[]) {
   const source = map.getSource(SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
-  if (source) source.setData(toFeatureCollection(disasters));
+  if (source) source.setData(toFeatureCollection(disasters.filter((d) => !d.isLive)));
+  const liveSource = map.getSource(LIVE_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
+  if (liveSource) liveSource.setData(toFeatureCollection(disasters.filter((d) => d.isLive)));
 }
 
 export const MapView: React.FC<MapViewProps> = ({
@@ -362,7 +391,7 @@ export const MapView: React.FC<MapViewProps> = ({
       style: styleUrlForTheme(theme),
       center: [camera.lng, camera.lat],
       zoom: camera.zoom,
-      attributionControl: true
+      attributionControl: { compact: true }
     });
 
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), 'top-right');
@@ -400,15 +429,15 @@ export const MapView: React.FC<MapViewProps> = ({
       const clusterId = features[0].properties?.cluster_id as number | undefined;
       const source = map.getSource(SOURCE_ID) as maplibregl.GeoJSONSource;
       if (clusterId == null || !source) return;
-      source.getClusterExpansionZoom(clusterId, (err, zoom) => {
-        if (err || zoom == null) return;
-        const coords = (features[0].geometry as GeoJSON.Point).coordinates as [number, number];
-        map.easeTo({ center: coords, zoom, duration: 600 });
-      });
+      const coords = (features[0].geometry as GeoJSON.Point).coordinates as [number, number];
+      source
+        .getClusterExpansionZoom(clusterId)
+        .then((zoom) => map.easeTo({ center: coords, zoom, duration: 600 }))
+        .catch(() => undefined);
     });
 
     // Point click → select + popup
-    map.on('click', LAYER_POINTS, (e) => {
+    const handlePointClick = (e: maplibregl.MapLayerMouseEvent) => {
       const f = e.features?.[0];
       if (!f?.properties?.id) return;
       const id = String(f.properties.id);
@@ -420,7 +449,9 @@ export const MapView: React.FC<MapViewProps> = ({
         ?.setLngLat(coords)
         .setHTML(popupHtml(f.properties as Record<string, unknown>))
         .addTo(map);
-    });
+    };
+    map.on('click', LAYER_POINTS, handlePointClick);
+    map.on('click', LAYER_LIVE, handlePointClick);
 
     // Hover
     map.on('mouseenter', LAYER_CLUSTERS, () => {
@@ -438,11 +469,20 @@ export const MapView: React.FC<MapViewProps> = ({
       map.getCanvas().style.cursor = '';
       onHoverRef.current(null);
     });
+    map.on('mouseenter', LAYER_LIVE, (e) => {
+      map.getCanvas().style.cursor = 'pointer';
+      const id = e.features?.[0]?.properties?.id;
+      if (id) onHoverRef.current(String(id));
+    });
+    map.on('mouseleave', LAYER_LIVE, () => {
+      map.getCanvas().style.cursor = '';
+      onHoverRef.current(null);
+    });
 
     // Close popup on empty map click
     map.on('click', (e) => {
       const hits = map.queryRenderedFeatures(e.point, {
-        layers: [LAYER_POINTS, LAYER_CLUSTERS].filter((id) => map.getLayer(id))
+        layers: [LAYER_POINTS, LAYER_CLUSTERS, LAYER_LIVE].filter((id) => map.getLayer(id))
       });
       if (!hits.length) popupRef.current?.remove();
     });
@@ -538,7 +578,9 @@ export const MapView: React.FC<MapViewProps> = ({
           category: target.category,
           date: target.date,
           deaths: target.deaths ?? 0,
-          magnitude: target.magnitude
+          magnitude: target.magnitude,
+          isLive: target.isLive ? 1 : 0,
+          sourceName: target.sourceName ?? ''
         })
       )
       .addTo(map);

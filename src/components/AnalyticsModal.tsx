@@ -1,6 +1,6 @@
 import React from 'react';
 import { X, BarChart2, Skull, Globe, Activity, TrendingUp } from 'lucide-react';
-import { DisasterItem, DisasterCategory, CATEGORY_COLORS } from '../types/disaster';
+import { DisasterItem, CATEGORY_COLORS, CATEGORY_LIST } from '../types/disaster';
 
 interface AnalyticsModalProps {
   isOpen: boolean;
@@ -23,13 +23,7 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
     .sort((a, b) => (b.deaths || 0) - (a.deaths || 0))
     .slice(0, 5);
 
-  const categories: DisasterCategory[] = [
-    "Terremotos",
-    "Volcanes",
-    "Tormentas e inundaciones",
-    "Incendios",
-    "Accidentes de transporte"
-  ];
+  const categories = CATEGORY_LIST;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200">
@@ -113,13 +107,8 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                   </div>
                   <div className="w-full h-2 bg-slate-200 dark:bg-slate-950 rounded-full overflow-hidden border border-slate-200 dark:border-slate-800">
                     <div
-                      className={`h-full rounded-full transition-all duration-500 ${
-                        cat === 'Terremotos' ? 'bg-red-500' :
-                        cat === 'Volcanes' ? 'bg-orange-500' :
-                        cat === 'Tormentas e inundaciones' ? 'bg-blue-500' :
-                        cat === 'Incendios' ? 'bg-amber-500' : 'bg-purple-500'
-                      }`}
-                      style={{ width: `${pct}%` }}
+                      className="h-full rounded-full transition-all duration-500"
+                      style={{ width: `${pct}%`, backgroundColor: colors.hex }}
                     />
                   </div>
                 </div>

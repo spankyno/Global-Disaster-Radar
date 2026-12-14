@@ -1,15 +1,19 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { DisasterItem, DisasterCategory, FilterState } from '../types/disaster';
+import {
+  DisasterItem,
+  DisasterCategory,
+  FilterState,
+  MapLayerVisibility,
+  TimelineMode,
+  CATEGORY_LIST,
+  DEFAULT_MAP_LAYERS
+} from '../types/disaster';
 import { parseShareSearchParams, buildShareSearchParams } from '../lib/shareUrl';
 import { Locale } from '../i18n/translations';
 
-const ALL_CATEGORIES_ON: Record<DisasterCategory, boolean> = {
-  Terremotos: true,
-  Volcanes: true,
-  'Tormentas e inundaciones': true,
-  Incendios: true,
-  'Accidentes de transporte': true
-};
+const ALL_CATEGORIES_ON = Object.fromEntries(
+  CATEGORY_LIST.map((c) => [c, true])
+) as Record<DisasterCategory, boolean>;
 
 export function useDisasters(locale: Locale, setLocale: (l: Locale) => void) {
   const [disasters, setDisasters] = useState<DisasterItem[]>([]);
@@ -19,14 +23,24 @@ export function useDisasters(locale: Locale, setLocale: (l: Locale) => void) {
   /** Playhead for timeline: filter uses [yearBounds[0], playYear] when timeline active */
   const [playYear, setPlayYear] = useState<number>(2026);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [timelineMode, setTimelineMode] = useState<TimelineMode>('cumulative');
+  const [mapLayers, setMapLayers] = useState<MapLayerVisibility>(DEFAULT_MAP_LAYERS);
   const urlSyncedRef = useRef(false);
   const skipNextUrlWrite = useRef(false);
 
   const [filters, setFilters] = useState<FilterState>(() => {
     // Hydrate from URL on first render
-    const { filterPatch, locale: urlLocale } = parseShareSearchParams(
+    const parsed = parseShareSearchParams(
       typeof window !== 'undefined' ? window.location.search : ''
     );
+    const { filterPatch, locale: urlLocale } = parsed;
+    if (parsed.playYear != null) queueMicrotask(() => setPlayYear(parsed.playYear!));
+    if (parsed.timelineMode) queueMicrotask(() => setTimelineMode(parsed.timelineMode!));
+    if (parsed.layers) {
+      queueMicrotask(() =>
+        setMapLayers((prev) => ({ ...prev, ...parsed.layers }))
+      );
+    }
     if (urlLocale) {
       // defer setLocale to effect to avoid setState during render of parent
       queueMicrotask(() => setLocale(urlLocale));
@@ -54,7 +68,7 @@ export function useDisasters(locale: Locale, setLocale: (l: Locale) => void) {
   }, [filters.theme]);
 
   useEffect(() => {
-    fetch('/assets/aistudio/disasters_5b099630.json')
+    fetch('/data/disasters.json')
       .then((res) => {
         if (!res.ok) throw new Error('Failed to load disaster dataset');
         return res.json();
@@ -71,12 +85,14 @@ export function useDisasters(locale: Locale, setLocale: (l: Locale) => void) {
             const hasUrlYears =
               typeof window !== 'undefined' &&
               new URLSearchParams(window.location.search).has('year');
+            const hasUrlPlay =
+              typeof window !== 'undefined' &&
+              new URLSearchParams(window.location.search).has('play');
             if (hasUrlYears) {
-              const [a, b] = prev.yearRange;
-              setPlayYear(b);
+              if (!hasUrlPlay) setPlayYear(prev.yearRange[1]);
               return prev;
             }
-            setPlayYear(maxY);
+            if (!hasUrlPlay) setPlayYear(maxY);
             return { ...prev, yearRange: [minY, maxY] };
           });
         }
@@ -97,19 +113,22 @@ export function useDisasters(locale: Locale, setLocale: (l: Locale) => void) {
       skipNextUrlWrite.current = false;
       return;
     }
-    const params = buildShareSearchParams(filters, locale);
+    const params = buildShareSearchParams(filters, locale, { playYear, timelineMode, layers: mapLayers });
     const qs = params.toString();
     const next = qs ? `?${qs}` : window.location.pathname;
     const current = window.location.search || '';
     if ((qs ? `?${qs}` : '') !== current) {
       window.history.replaceState(null, '', next);
     }
-  }, [filters, locale, loading]);
+  }, [filters, locale, loading, playYear, timelineMode, mapLayers]);
 
   // Timeline: effective year range ends at playYear
   const effectiveYearRange: [number, number] = useMemo(
-    () => [filters.yearRange[0], Math.min(filters.yearRange[1], playYear)],
-    [filters.yearRange, playYear]
+    () =>
+      timelineMode === 'year'
+        ? [playYear, playYear]
+        : [filters.yearRange[0], Math.min(filters.yearRange[1], playYear)],
+    [filters.yearRange, playYear, timelineMode]
   );
 
   const filteredDisasters = useMemo(() => {
@@ -173,13 +192,9 @@ export function useDisasters(locale: Locale, setLocale: (l: Locale) => void) {
   const setAllCategories = useCallback((value: boolean) => {
     setFilters((prev) => ({
       ...prev,
-      categories: {
-        Terremotos: value,
-        Volcanes: value,
-        'Tormentas e inundaciones': value,
-        Incendios: value,
-        'Accidentes de transporte': value
-      }
+      categories: Object.fromEntries(
+        CATEGORY_LIST.map((c) => [c, value])
+      ) as Record<DisasterCategory, boolean>
     }));
   }, []);
 
@@ -192,6 +207,7 @@ export function useDisasters(locale: Locale, setLocale: (l: Locale) => void) {
 
   const resetFilters = useCallback(() => {
     setIsPlaying(false);
+    setTimelineMode('cumulative');
     setPlayYear(yearBounds[1]);
     setFilters((prev) => ({
       ...prev,
@@ -223,6 +239,10 @@ export function useDisasters(locale: Locale, setLocale: (l: Locale) => void) {
     playYear,
     isPlaying,
     setIsPlaying,
+    timelineMode,
+    setTimelineMode,
+    mapLayers,
+    setMapLayers,
     setPlayYear: handlePlayYearChange,
     updateFilters,
     toggleCategory,

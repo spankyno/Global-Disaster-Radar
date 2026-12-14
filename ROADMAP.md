@@ -8,7 +8,7 @@ Análisis del estado actual (dic 2026) y mejoras priorizadas para visualización
 
 | Área | Estado |
 |------|--------|
-| Carga de datos | Dataset estático JSON ~4.186 eventos (1960–2026) |
+| Carga de datos | Dataset limpio JSON 4.277 eventos (1960–2026) en `public/data/disasters.json` + capa live USGS/EONET |
 | Vista 3D | globe.gl + puntos/altitud por fallecidos |
 | Vista 2D | MapLibre GeoJSON + cluster + heatmap + círculos por categoría |
 | Filtros | Categoría, rango de años, min. fallecidos, búsqueda |
@@ -102,7 +102,7 @@ Opciones **gratuitas** para enriquecer o refrescar datos:
 
 Estrategia recomendada:
 1. Mantener el JSON estático como fallback offline.
-2. Capa opcional “Live” que fusiona USGS + EONET (sin API key).
+2. ~~Capa opcional “Live” que fusiona USGS + EONET (sin API key).~~ Hecha (dic 2026): toggle «En vivo», caché 10 min.
 3. Cache en `localStorage` / IndexedDB + service worker (PWA) para offline.
 
 No usar Gemini/OpenAI de pago para el core; si se quiere IA, limitar a free tier de Gemini y features no críticas (resúmenes).
@@ -135,11 +135,13 @@ No usar Gemini/OpenAI de pago para el core; si se quiere IA, limitar a free tier
 
 ## Ideas de impacto alto / esfuerzo medio
 
-1. **Clustering + heatmap en mapa** → legibilidad y FPS.
-2. **Slider temporal + animación** → storytelling.
-3. **Capa live USGS/EONET** → valor “en vivo” sin costes.
-4. **Code-split de vistas 3D/2D** → carga inicial más rápida en Vercel free.
-5. **Query params compartibles** → viralidad / documentación.
+1. ~~**Clustering + heatmap en mapa**~~ Hecho: capas conmutables en MapLibre.
+2. ~~**Slider temporal + animación**~~ Hecho: play/pause, velocidad 1×/2×/4×, acumulado/solo año, leyenda encima del reproductor.
+3. ~~**Capa live USGS/EONET**~~ Hecha: sin clave, caché 10 min, puntos «EN VIVO» en globo y mapa.
+4. ~~**Code-split de vistas 3D/2D**~~ Hecho: `React.lazy` + manualChunks; el shell inicial no carga Three.js ni MapLibre.
+5. ~~**Query params compartibles**~~ Hecho: vista, años, categorías por código, play/tmode, capas, live y evento seleccionado.
+
+Además (dic 2026): dataset sustituido por la versión limpia y auditada (4.277 eventos) con la sexta categoría «Accidentes industriales/nucleares»; `npm run lint` en verde.
 
 ---
 

@@ -3,7 +3,8 @@ export type DisasterCategory =
   | "Volcanes"
   | "Tormentas e inundaciones"
   | "Incendios"
-  | "Accidentes de transporte";
+  | "Accidentes de transporte"
+  | "Accidentes industriales/nucleares";
 
 export interface DisasterItem {
   id: string;
@@ -18,6 +19,16 @@ export interface DisasterItem {
   approxLocation: boolean;
   deaths: number | null;
   magnitude: string | null;
+  /** Rango de fallecidos cuando la cifra es discutida */
+  deathsMin?: number;
+  deathsMax?: number;
+  /** Precisión de la fecha si no es de día: 'year' | 'month' | 'approx' */
+  datePrecision?: string;
+  /** Evento de la capa en vivo (USGS/EONET), no del dataset histórico */
+  isLive?: boolean;
+  /** Fuente externa del evento en vivo */
+  sourceName?: string;
+  sourceUrl?: string;
 }
 
 export type ViewMode = 'globe' | 'map';
@@ -51,7 +62,11 @@ export interface MapLayerVisibility {
   heatmap: boolean;
   clusters: boolean;
   points: boolean;
+  /** Capa en vivo USGS + NASA EONET (sin clave) */
+  live: boolean;
 }
+
+export type TimelineMode = 'cumulative' | 'year';
 
 export const DEFAULT_CAMERA: CameraState = {
   lat: 20,
@@ -63,7 +78,8 @@ export const DEFAULT_CAMERA: CameraState = {
 export const DEFAULT_MAP_LAYERS: MapLayerVisibility = {
   heatmap: true,
   clusters: true,
-  points: true
+  points: true,
+  live: false
 };
 
 /** Aprox. conversión altitude (globe) → zoom (map) */
@@ -112,7 +128,33 @@ export const CATEGORY_COLORS: Record<
     text: "text-purple-500 dark:text-purple-400",
     hex: "#A855F7",
     border: "border-purple-500/30"
+  },
+  "Accidentes industriales/nucleares": {
+    bg: "bg-teal-500/10",
+    text: "text-teal-600 dark:text-teal-400",
+    hex: "#14B8A6",
+    border: "border-teal-500/30"
   }
+};
+
+/** Etiquetas cortas para leyenda y filtros */
+export const CATEGORY_SHORT_LABELS: Record<DisasterCategory, string> = {
+  Terremotos: "Terremotos",
+  Volcanes: "Volcanes",
+  "Tormentas e inundaciones": "Tormentas",
+  Incendios: "Incendios",
+  "Accidentes de transporte": "Transporte",
+  "Accidentes industriales/nucleares": "Industrial/nuclear"
+};
+
+/** Códigos estables y cortos para query params compartibles (?cat=eq,ind) */
+export const CATEGORY_CODES: Record<DisasterCategory, string> = {
+  Terremotos: "eq",
+  Volcanes: "vol",
+  "Tormentas e inundaciones": "storm",
+  Incendios: "fire",
+  "Accidentes de transporte": "trans",
+  "Accidentes industriales/nucleares": "ind"
 };
 
 export const CATEGORY_LIST: DisasterCategory[] = [
@@ -120,5 +162,6 @@ export const CATEGORY_LIST: DisasterCategory[] = [
   "Volcanes",
   "Tormentas e inundaciones",
   "Incendios",
-  "Accidentes de transporte"
+  "Accidentes de transporte",
+  "Accidentes industriales/nucleares"
 ];

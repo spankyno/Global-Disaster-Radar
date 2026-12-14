@@ -1,5 +1,6 @@
 import React from 'react';
 import { X, ShieldAlert, Cpu, Globe, MapPin, BarChart2, Layers, ExternalLink, Code2, Sparkles, User, Mail } from 'lucide-react';
+import { CATEGORY_COLORS, CATEGORY_LIST, CATEGORY_SHORT_LABELS } from '../types/disaster';
 
 interface AboutModalProps {
   isOpen: boolean;
@@ -43,15 +44,19 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose, onOpenP
               </div>
               <h3 className="text-lg font-bold mb-2">Visualización geoespacial inmersiva en tiempo real</h3>
               <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                Global Disaster Radar analiza y presenta un catálogo histórico y actualizado de catástrofes naturales e industriales globales (terremotos, volcanes, inundaciones, incendios forestales y accidentes de transporte) ofreciendo tanto un Globo 3D interactivo como un Mapa 2D de ultra alto rendimiento.
+                Global Disaster Radar analiza y presenta un catálogo histórico y actualizado de catástrofes naturales e industriales globales (terremotos, volcanes, tormentas e inundaciones, incendios, accidentes de transporte e industriales/nucleares; 4.277 eventos de 1960 a 2026, más una capa en vivo de USGS y NASA EONET) ofreciendo tanto un Globo 3D interactivo como un Mapa 2D de ultra alto rendimiento.
               </p>
             </div>
             <div className="flex flex-wrap gap-2 pt-2">
-              <span className="px-3 py-1 rounded-full text-xs font-medium bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20">Terremotos</span>
-              <span className="px-3 py-1 rounded-full text-xs font-medium bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-500/20">Volcanes</span>
-              <span className="px-3 py-1 rounded-full text-xs font-medium bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">Tormentas e Inundaciones</span>
-              <span className="px-3 py-1 rounded-full text-xs font-medium bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">Incendios</span>
-              <span className="px-3 py-1 rounded-full text-xs font-medium bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">Accidentes</span>
+              {CATEGORY_LIST.map((cat) => (
+                <span
+                  key={cat}
+                  className={`px-3 py-1 rounded-full text-xs font-medium border ${CATEGORY_COLORS[cat].bg} ${CATEGORY_COLORS[cat].text} ${CATEGORY_COLORS[cat].border}`}
+                  title={cat}
+                >
+                  {CATEGORY_SHORT_LABELS[cat]}
+                </span>
+              ))}
             </div>
           </div>
 
