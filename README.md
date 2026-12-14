@@ -82,6 +82,9 @@ public/
 - Code-split: globo (Three.js) y mapa (MapLibre) se cargan bajo demanda (`React.lazy`); la carga inicial solo trae el shell.
 - Query params compartibles: `?view=map&year=1970-2026&cat=eq,ind&play=1990&tmode=year&live=1&layers=heat,points&id=Q486` (códigos: eq, vol, storm, fire, trans, ind; los enlaces antiguos con nombres completos siguen funcionando).
 - Tests: `npm test` (Vitest) y tipos: `npm run lint`.
+- SEO: canonical, Open Graph/Twitter absolutos, hreflang es/en, JSON-LD (WebSite + WebApplication + Dataset + autor), `robots.txt`, `sitemap.xml`, contenido estático indexable en `index.html` y título dinámico al seleccionar un evento.
+- Seguimiento propio: script asíncrono de Aitor's Dashboard (`data-app="disaster-radar"`) al final de `index.html`; la CSP de `vercel.json` permite su origen.
+- Rendimiento: precarga del dataset en paralelo, caché inmutable de assets con hash, caché larga de globo/iconos/og-image, og-image a 1200×630 (127 KB) y cabeceras de seguridad en `vercel.json`.
 
 ## Licencia / datos
 
