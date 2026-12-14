@@ -70,8 +70,31 @@ export const GlobeView: React.FC<GlobeViewProps> = ({
   const disastersRef = useRef(disasters);
   const refreshRafRef = useRef<number | null>(null);
   const dataDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const suppressCameraEmit = useRef(false);
   const mountedRef = useRef(true);
+
+  /** Pause auto-rotate; resume after 3s without interaction */
+  const bumpIdleRotate = () => {
+    const globe = globeInstanceRef.current;
+    if (!globe) return;
+    try {
+      const controls = globe.controls();
+      controls.autoRotate = false;
+    } catch {
+      /* ignore */
+    }
+    if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    idleTimerRef.current = setTimeout(() => {
+      if (!mountedRef.current || !globeInstanceRef.current) return;
+      try {
+        globeInstanceRef.current.controls().autoRotate = true;
+        globeInstanceRef.current.controls().autoRotateSpeed = 0.35;
+      } catch {
+        /* ignore */
+      }
+    }, 3000);
+  };
 
   selectedIdRef.current = selectedId;
   hoveredIdRef.current = hoveredId;
@@ -211,6 +234,63 @@ export const GlobeView: React.FC<GlobeViewProps> = ({
     const globe = GlobeFn(globeContainerRef.current).width(width).height(height);
     globeInstanceRef.current = globe;
 
+    // Instant shell: atmosphere only (no multi-MB decode on first paint)
+    globe
+      .showAtmosphere(true)
+      .atmosphereColor('#4a90d9')
+      .atmosphereAltitude(0.15)
+      .backgroundColor('#020617');
+
+    // Progressive textures: color Earth → bump → sky (when idle)
+    const loadTex = (url: string) =>
+      new Promise<string>((resolve, reject) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => resolve(url);
+        img.onerror = () => reject(new Error(url));
+        img.src = url;
+      });
+
+    const applyTextures = async () => {
+      try {
+        await loadTex('/globe/earth-blue-marble.jpg');
+        if (!mountedRef.current || !globeInstanceRef.current) return;
+        globeInstanceRef.current.globeImageUrl('/globe/earth-blue-marble.jpg');
+
+        // Bump + sky after first meaningful paint
+        const idle =
+          typeof requestIdleCallback === 'function'
+            ? (cb: () => void) => requestIdleCallback(cb, { timeout: 2000 })
+            : (cb: () => void) => setTimeout(cb, 400);
+
+        idle(async () => {
+          try {
+            await loadTex('/globe/earth-topology.jpg');
+            if (mountedRef.current && globeInstanceRef.current) {
+              globeInstanceRef.current.bumpImageUrl('/globe/earth-topology.jpg');
+            }
+          } catch {
+            /* optional */
+          }
+          try {
+            await loadTex('/globe/night-sky.jpg');
+            if (mountedRef.current && globeInstanceRef.current) {
+              // Respect current theme for background
+              const isDark = document.documentElement.classList.contains('dark');
+              globeInstanceRef.current.backgroundImageUrl(
+                isDark ? '/globe/night-sky.jpg' : ''
+              );
+            }
+          } catch {
+            /* optional */
+          }
+        });
+      } catch (err) {
+        console.warn('[GlobeView] texture load failed', err);
+      }
+    };
+    void applyTextures();
+
     suppressCameraEmit.current = true;
     globe.pointOfView(
       { lat: camera.lat, lng: camera.lng, altitude: camera.altitude },
@@ -242,6 +322,15 @@ export const GlobeView: React.FC<GlobeViewProps> = ({
     controls.autoRotateSpeed = 0.35;
     controls.enableZoom = true;
 
+    // Pause rotation while the user interacts; resume after 3s idle
+    const onUserInteract = () => bumpIdleRotate();
+    const el = globeContainerRef.current;
+    el.addEventListener('pointerdown', onUserInteract);
+    el.addEventListener('wheel', onUserInteract, { passive: true });
+    el.addEventListener('touchstart', onUserInteract, { passive: true });
+    // OrbitControls fires 'start' when drag/zoom begins
+    controls.addEventListener?.('start', onUserInteract);
+
     applyRepresentation(globe, representationRef.current, disastersRef.current);
 
     const handleResize = () => {
@@ -256,6 +345,11 @@ export const GlobeView: React.FC<GlobeViewProps> = ({
     return () => {
       mountedRef.current = false;
       clearTimeout(camTimer);
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      el.removeEventListener('pointerdown', onUserInteract);
+      el.removeEventListener('wheel', onUserInteract);
+      el.removeEventListener('touchstart', onUserInteract);
+      controls.removeEventListener?.('start', onUserInteract);
       window.removeEventListener('resize', handleResize);
       if (refreshRafRef.current != null) cancelAnimationFrame(refreshRafRef.current);
       if (dataDebounceRef.current) clearTimeout(dataDebounceRef.current);
@@ -265,19 +359,23 @@ export const GlobeView: React.FC<GlobeViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Color Earth kept; theme only tweaks sky / atmosphere (paths must match optimized assets)
   useEffect(() => {
     const globe = globeInstanceRef.current;
     if (!globe) return;
+    globe.showAtmosphere(true);
     if (theme === 'dark') {
       globe
-        .globeImageUrl('//unpkg.com/three-globe@2.31.1/example/img/earth-night.jpg')
-        .bumpImageUrl('//unpkg.com/three-globe@2.31.1/example/img/earth-topology.png')
-        .backgroundImageUrl('//unpkg.com/three-globe@2.31.1/example/img/night-sky.png');
+        .backgroundImageUrl('/globe/night-sky.jpg')
+        .backgroundColor('#020617')
+        .atmosphereColor('#4a90d9')
+        .atmosphereAltitude(0.15);
     } else {
       globe
-        .globeImageUrl('//unpkg.com/three-globe@2.31.1/example/img/earth-blue-marble.jpg')
-        .bumpImageUrl('//unpkg.com/three-globe@2.31.1/example/img/earth-topology.png')
-        .backgroundImageUrl('');
+        .backgroundImageUrl('')
+        .backgroundColor('#dbeafe')
+        .atmosphereColor('#7dd3fc')
+        .atmosphereAltitude(0.12);
     }
   }, [theme]);
 
@@ -305,7 +403,7 @@ export const GlobeView: React.FC<GlobeViewProps> = ({
     const target = disasters.find((d) => d.id === selectedId);
     if (!target || !isValidPoint(target)) return;
     try {
-      globe.controls().autoRotate = false;
+      bumpIdleRotate(); // pause rotate; resume 3s after this interaction
       suppressCameraEmit.current = true;
       globe.pointOfView({ lat: target.lat, lng: target.lon, altitude: 1.5 }, 1200);
       setTimeout(() => {

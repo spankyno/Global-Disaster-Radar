@@ -52,8 +52,8 @@ Análisis del estado actual (dic 2026) y mejoras priorizadas para visualización
 - [x] Modo puntos con color por categoría; hexabin con color por peso agregado.
 - Arcos o líneas de tiempo (animación por año).
 - Labels HTML solo en hover/selección (ya está bien); evitar labels permanentes.
-- Texturas del globo: hostear en `public/` o en un CDN propio para no depender de unpkg en producción.
-- Pausar `autoRotate` en interacción del usuario (ya se pausa al seleccionar).
+- [x] Texturas del globo en `public/globe/` (sin unpkg en producción).
+- [x] Pausar `autoRotate` en interacción; reanudar tras 3 s de inactividad.
 
 ### Mapa 2D
 - [x] Sustituir marcadores DOM por **capas GeoJSON + circle/symbol + cluster** de MapLibre.
@@ -113,7 +113,7 @@ No usar Gemini/OpenAI de pago para el core; si se quiere IA, limitar a free tier
 
 - [x] Línea temporal (slider de año) con animación play/pause (`TimelineBar` + `playYear`).
 - Comparativa de dos periodos o dos categorías.
-- Export CSV/GeoJSON de la selección filtrada.
+- [x] Export CSV/GeoJSON de la selección filtrada (`src/lib/exportData.ts` + Sidebar).
 - [x] Compartir vista (query string + botón Share; sync `history.replaceState`).
 - [x] PWA (`manifest.webmanifest` + `sw.js` + iconos).
 - [x] i18n ES/EN (`I18nContext`, toggle en header).

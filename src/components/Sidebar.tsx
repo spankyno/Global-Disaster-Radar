@@ -14,9 +14,13 @@ import {
   Skull,
   Globe2,
   Layers,
-  CircleDot
+  CircleDot,
+  Download,
+  FileJson
 } from 'lucide-react';
-import { DisasterCategory, FilterState, CATEGORY_COLORS } from '../types/disaster';
+import { DisasterCategory, DisasterItem, FilterState, CATEGORY_COLORS } from '../types/disaster';
+import { downloadFilteredCsv, downloadFilteredGeoJSON } from '../lib/exportData';
+import { useI18n } from '../i18n/I18nContext';
 
 interface SidebarProps {
   filters: FilterState;
@@ -32,6 +36,7 @@ interface SidebarProps {
     byCategory: Record<string, number>;
   };
   totalDatasetCount: number;
+  filteredDisasters: DisasterItem[];
 }
 
 const CATEGORY_ICONS: Record<DisasterCategory, React.ReactNode> = {
@@ -50,8 +55,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   resetFilters,
   yearBounds,
   stats,
-  totalDatasetCount
+  totalDatasetCount,
+  filteredDisasters
 }) => {
+  const { t } = useI18n();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [minYear, maxYear] = yearBounds;
 
@@ -287,6 +294,35 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <option value={500}>500+ muertos</option>
               <option value={1000}>1,000+ muertos</option>
             </select>
+          </div>
+
+
+          {/* Export filtered selection */}
+          <div className="space-y-2">
+            <label className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              {t('export')}
+            </label>
+            <p className="text-[10px] text-slate-400 dark:text-slate-500">{t('exportHint')}</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={filteredDisasters.length === 0}
+                onClick={() => downloadFilteredCsv(filteredDisasters)}
+                className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-xs font-medium transition-all bg-slate-100 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <Download className="w-3.5 h-3.5" aria-hidden />
+                {t('exportCsv')}
+              </button>
+              <button
+                type="button"
+                disabled={filteredDisasters.length === 0}
+                onClick={() => downloadFilteredGeoJSON(filteredDisasters)}
+                className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-xs font-medium transition-all bg-slate-100 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <FileJson className="w-3.5 h-3.5" aria-hidden />
+                {t('exportGeojson')}
+              </button>
+            </div>
           </div>
 
           {/* Restablecer Filtros */}

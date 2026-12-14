@@ -209,6 +209,7 @@ export default function App() {
           yearBounds={yearBounds}
           stats={stats}
           totalDatasetCount={disasters.length}
+          filteredDisasters={filteredDisasters}
         />
 
         <LayerControl

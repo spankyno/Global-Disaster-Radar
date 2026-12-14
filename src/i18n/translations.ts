@@ -47,7 +47,11 @@ export const translations = {
     close: 'Cerrar',
     selectAll: 'Seleccionar todas',
     clearAll: 'Quitar todas',
-    language: 'Idioma'
+    language: 'Idioma',
+    export: 'Exportar',
+    exportCsv: 'CSV',
+    exportGeojson: 'GeoJSON',
+    exportHint: 'Descarga la selección filtrada'
   },
   en: {
     appTitle: 'Global Disaster Radar',
@@ -95,7 +99,11 @@ export const translations = {
     close: 'Close',
     selectAll: 'Select all',
     clearAll: 'Clear all',
-    language: 'Language'
+    language: 'Language',
+    export: 'Export',
+    exportCsv: 'CSV',
+    exportGeojson: 'GeoJSON',
+    exportHint: 'Download the filtered selection'
   }
 } as const;
 
