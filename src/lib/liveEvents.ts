@@ -12,6 +12,19 @@ export const EONET_FEED =
   'https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=200&days=30&category=wildfires,volcanoes,severeStorms,floods,earthquakes';
 
 const CACHE_KEY = 'gdr-live-v1';
+
+/** Solo se enlaza a las fuentes oficiales en vivo; cualquier otra URL se descarta. */
+const SOURCE_HOSTS = new Set(['earthquake.usgs.gov', 'eonet.gsfc.nasa.gov']);
+
+export function safeSourceUrl(url: unknown): string | undefined {
+  if (typeof url !== 'string') return undefined;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && SOURCE_HOSTS.has(u.hostname) ? u.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
 const CACHE_TTL_MS = 10 * 60 * 1000;
 
 const EONET_CATEGORY_MAP: Record<string, DisasterCategory> = {
@@ -61,7 +74,7 @@ export function parseUsgs(data: { features?: UsgsFeature[] }): DisasterItem[] {
         magnitude: f.properties.mag != null ? String(f.properties.mag) : null,
         isLive: true,
         sourceName: 'USGS',
-        sourceUrl: f.properties.url
+        sourceUrl: safeSourceUrl(f.properties.url)
       };
     });
 }
@@ -94,7 +107,7 @@ export function parseEonet(data: { events?: EonetEvent[] }): DisasterItem[] {
       magnitude: null,
       isLive: true,
       sourceName: 'NASA EONET',
-      sourceUrl: ev.link
+      sourceUrl: safeSourceUrl(ev.link)
     });
   }
   return out;
@@ -112,7 +125,10 @@ export async function fetchLiveEvents(force = false): Promise<LiveResult> {
       const raw = localStorage.getItem(CACHE_KEY);
       if (raw) {
         const cached = JSON.parse(raw) as LiveResult;
-        if (Date.now() - cached.fetchedAt < CACHE_TTL_MS) return cached;
+        if (Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
+          cached.events = cached.events.map((e) => ({ ...e, sourceUrl: safeSourceUrl(e.sourceUrl) }));
+          return cached;
+        }
       }
     } catch {
       /* caché corrupta: se ignora */

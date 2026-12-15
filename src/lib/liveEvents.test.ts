@@ -56,3 +56,15 @@ describe('parseEonet', () => {
     expect(out[0].sourceName).toBe('NASA EONET');
   });
 });
+
+describe('safeSourceUrl', () => {
+  it('acepta solo https de USGS/EONET', async () => {
+    const { safeSourceUrl } = await import('./liveEvents');
+    expect(safeSourceUrl('https://earthquake.usgs.gov/earthquakes/eventpage/x')).toContain('usgs.gov');
+    expect(safeSourceUrl('https://eonet.gsfc.nasa.gov/api/v3/events/E1')).toContain('nasa.gov');
+    expect(safeSourceUrl('javascript:alert(1)')).toBeUndefined();
+    expect(safeSourceUrl('http://earthquake.usgs.gov/x')).toBeUndefined();
+    expect(safeSourceUrl('https://evil.example/x')).toBeUndefined();
+    expect(safeSourceUrl(undefined)).toBeUndefined();
+  });
+});
