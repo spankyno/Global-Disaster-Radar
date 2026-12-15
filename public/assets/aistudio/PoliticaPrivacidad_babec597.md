@@ -1,7 +1,7 @@
 **Política de Privacidad**  
   
 
-**Última actualización:** 25/11/2026
+**Última actualización:** 15/12/2026
 
 ### 1\. Responsable del tratamiento
 
@@ -48,6 +48,8 @@ Los datos de visitas se conservan durante el tiempo necesario para cumplir las f
 Los datos se almacenan y procesan en la infraestructura de **Cloudflare, Inc.** (Workers y base de datos D1), que actúa como encargado del tratamiento.
 
 Cloudflare cuenta con las garantías adecuadas conforme al RGPD (incluidas Cláusulas Contractuales Tipo y medidas de seguridad técnicas y organizativas).
+
+El sitio se aloja en **Vercel, Inc.**, que procesa los datos técnicos de conexión necesarios para servir las páginas. Al usar el mapa 2D, las teselas cartográficas las sirve **CARTO**, que recibe la dirección IP del visitante. Si el visitante activa la capa de eventos en vivo, su navegador consulta directamente las API públicas de **USGS** (terremotos) y **NASA EONET** (eventos naturales), que reciben su dirección IP en esa consulta; no se les envía ningún otro dato.
 
 No se ceden datos a otros terceros, salvo obligación legal.
 
