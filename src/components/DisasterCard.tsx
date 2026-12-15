@@ -22,7 +22,7 @@ export const DisasterCard: React.FC<DisasterCardProps> = ({ disaster, onClose })
     if (disaster.wikiTitle) {
       const lang = disaster.wikiLang || 'es';
       const url = `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(disaster.wikiTitle)}`;
-      window.open(url, '_blank');
+      window.open(url, '_blank', 'noopener');
     }
   };
 
