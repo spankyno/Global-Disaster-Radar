@@ -1,5 +1,5 @@
 /* Lightweight SW — do not intercept workers / maps / opaque failures */
-const CACHE = 'gdr-v3';
+const CACHE = 'gdr-v4';
 const PRECACHE = ['/', '/manifest.webmanifest', '/og-image.jpg', '/icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {
@@ -46,13 +46,15 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(request, copy)).catch(() => undefined);
+          // Solo se cachea el shell ('/') y solo si la respuesta es correcta: así las URL
+          // con parámetros (?q=...&id=...) no llenan la caché ni se guardan errores.
+          if (res.ok && url.search === '') {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put('/', copy)).catch(() => undefined);
+          }
           return res;
         })
-        .catch(() =>
-          caches.match(request).then((r) => r || caches.match('/'))
-        )
+        .catch(() => caches.match('/'))
     );
     return;
   }
